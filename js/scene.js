@@ -124,20 +124,29 @@ class WorkstationSceneController {
     }
 
     this._bindStageInteractions(interactDom);
+    let orientTimer = null;
+    const handleViewportChange = () => {
+      this.onResize();
+      clearTimeout(orientTimer);
+      orientTimer = setTimeout(() => this.onResize(), 130);
+    };
     window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('orientationchange', handleViewportChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => this.onResize());
+    }
 
     this._startLoop();
   }
 
   _bindStageInteractions(domEl) {
-    // Desk View raycast clicking (monitor, desk lamp, tower power button)
-    domEl.addEventListener('click', (e) => {
+    const handleDeskTapAt = (clientX, clientY) => {
       if (!this.cameraController || this.cameraController.isMonitorFocused) return;
       if (this.cameraController.wasRecentDrag()) return;
 
       const rect = domEl.getBoundingClientRect();
-      this.pointerNDC.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      this.pointerNDC.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      this.pointerNDC.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      this.pointerNDC.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
 
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
       const hits = this.raycaster.intersectObjects(this.workstation.getInteractiveMeshes(), false);
@@ -152,10 +161,23 @@ class WorkstationSceneController {
           return;
         }
       }
-      // Allow clicking anywhere in the reference studio desk scene (after reveal, non-drag) to enter monitor smoothly
       if (this.cameraController.mode === 'DESK') {
         this.cameraController.focusMonitor();
       }
+    };
+
+    let lastTouchTapTime = 0;
+    domEl.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'touch') {
+        lastTouchTapTime = performance.now();
+        handleDeskTapAt(e.clientX, e.clientY);
+      }
+    });
+
+    // Desk View raycast clicking (monitor, tower power button, desk click)
+    domEl.addEventListener('click', (e) => {
+      if (performance.now() - lastTouchTapTime < 450) return;
+      handleDeskTapAt(e.clientX, e.clientY);
     });
 
     // Subtle pointer hover cursor feedback on Desk View
@@ -254,9 +276,11 @@ class WorkstationSceneController {
     canvasEl.dataset.sub3dBound = '1';
 
     let dragging = false;
+    let activePointerId = null;
     let moved = 0;
     let lastX = 0;
     let lastY = 0;
+    canvasEl.style.touchAction = 'none';
 
     // Position camera properly from controller.orbitConfig on first bind
     if (!controller._cdxOrbit && controller.camera) {
@@ -332,11 +356,16 @@ class WorkstationSceneController {
 
     canvasEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      if (dragging && activePointerId !== null) return;
       dragging = true;
+      activePointerId = e.pointerId;
       moved = 0;
       lastX = e.clientX;
       lastY = e.clientY;
       rayAdapter.orbit.enabled = true;
+      if (typeof canvasEl.setPointerCapture === 'function') {
+        try { canvasEl.setPointerCapture(e.pointerId); } catch (_) {}
+      }
       // Allow interactive component dragging in labs like CPU Builder
       if (controller.isDraggingComp !== undefined && typeof controller.onPointerDown === 'function') {
         controller.onPointerDown(e, rayAdapter);
@@ -345,7 +374,7 @@ class WorkstationSceneController {
 
     window.addEventListener('pointermove', (e) => {
       if (!canvasEl.isConnected) return;
-      if (dragging) {
+      if (dragging && e.pointerId === activePointerId) {
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
         moved += Math.hypot(dx, dy);
@@ -363,15 +392,17 @@ class WorkstationSceneController {
           );
           applyOrbit();
         }
-      } else if (e.target === canvasEl && typeof controller.onPointerMove === 'function') {
+      } else if (e.target === canvasEl && !dragging && typeof controller.onPointerMove === 'function') {
         controller.onPointerMove(e, rayAdapter);
       }
     });
 
-    window.addEventListener('pointerup', (e) => {
-      if (!dragging) return;
+    const endSubDrag = (e) => {
+      if (!dragging || e.pointerId !== activePointerId) return;
       dragging = false;
-      if (moved < 6 && controller.isDraggingComp === undefined && typeof controller.onPointerDown === 'function') {
+      activePointerId = null;
+      const tapThreshold = e.pointerType === 'touch' ? 14 : 6;
+      if (moved < tapThreshold && controller.isDraggingComp === undefined && typeof controller.onPointerDown === 'function') {
         controller.onPointerDown(e, rayAdapter);
         if (window.WorkstationAudio) window.WorkstationAudio.playClick();
       }
@@ -379,7 +410,9 @@ class WorkstationSceneController {
         controller.onPointerUp(e, rayAdapter);
       }
       rayAdapter.orbit.enabled = true;
-    });
+    };
+    window.addEventListener('pointerup', endSubDrag);
+    window.addEventListener('pointercancel', endSubDrag);
 
     canvasEl.addEventListener(
       'wheel',
@@ -428,8 +461,8 @@ class WorkstationSceneController {
       }
 
       // Sync canvas bitmap dimensions using true OS-window CSS pixels (immune to CSS3D transform skew)
-      const targetCssW = Math.max(280, Math.round(canvas.clientWidth || 500));
-      const targetCssH = Math.max(180, Math.round(canvas.clientHeight || 290));
+      const targetCssW = Math.max(160, Math.round(canvas.clientWidth || 320));
+      const targetCssH = Math.max(140, Math.round(canvas.clientHeight || 220));
       const scaleOut = Math.min(pr, 1.5);
       const targetPxW = Math.round(targetCssW * scaleOut);
       const targetPxH = Math.round(targetCssH * scaleOut);

@@ -56,7 +56,7 @@ VERIFY: MOV C, A        ; C = A (0AH)
 
       <div class="app-split-lab">
         <div class="app-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;">
+          <div class="cdx-toolbar-row" style="margin-bottom:8px;">
             <div class="cdx-btn-row">
               <button type="button" class="cdx-btn active" data-8085-view="3d">3D 40-Pin DIP</button>
               <button type="button" class="cdx-btn" data-8085-view="arch">8085 Architecture Diagram</button>
@@ -72,15 +72,15 @@ VERIFY: MOV C, A        ; C = A (0AH)
             </div>
           </div>
 
-          <div id="host-8085-arch" style="display:none;height:235px;background:#13171f;border:1px solid #353e4e;border-radius:4px;padding:6px;"></div>
+          <div id="host-8085-arch" class="cdx-svg-scroll-wrap" style="display:none;min-height:205px;background:#13171f;border:1px solid #353e4e;border-radius:4px;padding:6px;"></div>
 
           <div id="info-8085-dip" style="margin-top:8px;font-family:var(--font-mono);font-size:11px;color:#aeb8c7;background:#161a21;padding:6px 8px;border:1px solid #303846;border-radius:3px;">
             ${Helpers.escapeHtml(lastPinInfo)}
           </div>
 
-          <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+          <div class="cdx-toolbar-row" style="margin-top:8px;margin-bottom:6px;">
             <span style="font-family:var(--font-mono);font-size:11px;color:#d8a657;">ASSEMBLY EDITOR</span>
-            <select class="cdx-select" id="sel-8085-sample" style="width:210px;">
+            <select class="cdx-select cdx-inline-select" id="sel-8085-sample">
               <option value="default">Core CSA Showcase (All 11 Ops)</option>
               ${Object.entries(window.CPU_SAMPLES || {})
                 .map(([k, v]) => `<option value="${Helpers.escapeHtml(k)}">${Helpers.escapeHtml(v.title)}</option>`)
@@ -98,7 +98,7 @@ VERIFY: MOV C, A        ; C = A (0AH)
           <div class="reg-grid" id="regs-8085-grid" style="margin-bottom:8px;"></div>
           <div class="flag-strip" id="flags-8085-strip" style="margin-bottom:12px;"></div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <div class="cdx-toolbar-row" style="margin-bottom:6px;">
             <h3 style="margin:0;">Memory Map Viewer (16-Byte Page)</h3>
             <div class="cdx-btn-row" style="gap:4px;">
               <input type="text" id="inp-8085-memaddr" class="cdx-input" value="2040H" style="width:74px;padding:3px 6px;font-size:11px;" />

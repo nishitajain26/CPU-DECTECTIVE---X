@@ -1,6 +1,8 @@
 /**
- * CPU DETECTIVE X — CSS3DRenderer Screen Integration & Mobile/Flat OS Mode
- * Binds the live HTML/CSS CDX OS element cleanly to the 3D CRT monitor aperture.
+ * CPU DETECTIVE X — CSS3DRenderer Screen Integration & Mobile/Tablet Responsive OS Mode
+ * Renders CDX OS cleanly inside the 3D CRT monitor aperture on desktop (>= 1025px),
+ * and automatically adapts CDX OS into crisp responsive viewport mode upon entering Monitor on mobile/tablet
+ * so every icon, dropdown, window, and 3D lab stays 100% readable, touch-friendly, and properly anchored.
  */
 
 class ScreenIntegration {
@@ -15,7 +17,9 @@ class ScreenIntegration {
     this.cssScene = new THREE.Scene();
     this.cssRenderer = null;
     this.cssObject = null;
-    this.isFlatMode = false;
+    this.manualFlatMode = false;
+    this.responsiveActive = false;
+    this.webglForcedFlat = false;
 
     this._tmpPos = new THREE.Vector3();
     this._tmpQuat = new THREE.Quaternion();
@@ -24,10 +28,18 @@ class ScreenIntegration {
     this._bindEvents();
   }
 
+  get isFlatMode() {
+    return this.manualFlatMode || this.responsiveActive || this.webglForcedFlat;
+  }
+
+  isResponsiveViewport() {
+    return window.innerWidth <= 1024 || window.innerHeight <= 620;
+  }
+
   _initCSS3D() {
     if (typeof THREE.CSS3DRenderer === 'undefined' || typeof THREE.CSS3DObject === 'undefined') {
-      // Fallback safely to flat responsive OS view if CSS3DRenderer fails to load
-      this.setFlatMode(true);
+      this.webglForcedFlat = true;
+      this._applyLayoutMode();
       return;
     }
 
@@ -40,8 +52,7 @@ class ScreenIntegration {
     this.cssMountEl.innerHTML = '';
     this.cssMountEl.appendChild(this.cssRenderer.domElement);
 
-    // Target 3D plane matches workstation aperture; DOM element is 1120px x 840px
-    const screenW = (this.workstation && this.workstation.screenWidth) || 1.48;
+    const screenW = (this.workstation && this.workstation.screenWidth) || 1.28;
     const cssScale = screenW / 1120;
     this.cssObject = new THREE.CSS3DObject(this.osScreenEl);
     this.cssObject.scale.set(cssScale, cssScale, cssScale);
@@ -53,14 +64,33 @@ class ScreenIntegration {
 
   _bindEvents() {
     if (this.focusShieldEl) {
+      let shieldTapStart = null;
+      this.focusShieldEl.addEventListener('pointerdown', (e) => {
+        shieldTapStart = { x: e.clientX, y: e.clientY };
+      });
       this.focusShieldEl.addEventListener('click', (e) => {
         e.stopPropagation();
         this.cameraController.focusMonitor();
       });
+      this.focusShieldEl.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'touch' && shieldTapStart) {
+          const d = Math.hypot(e.clientX - shieldTapStart.x, e.clientY - shieldTapStart.y);
+          shieldTapStart = null;
+          if (d <= 16) {
+            e.stopPropagation();
+            this.cameraController.focusMonitor();
+          }
+        }
+      });
     }
 
     this.cameraController.onFocusChange((focused, detail) => {
-      const enteringOrInside = focused || (detail && detail.mode === 'APPROACH_MONITOR');
+      const mode = (detail && detail.mode) || (focused ? 'MONITOR' : 'DESK');
+      const enteringOrInside = focused || mode === 'APPROACH_MONITOR';
+      const settledInside = focused && (mode === 'MONITOR' || mode === 'APP_FOCUS');
+
+      this.responsiveActive = Boolean(settledInside && this.isResponsiveViewport());
+      this._applyLayoutMode();
       this._updateShieldState(enteringOrInside);
     });
   }
@@ -75,23 +105,44 @@ class ScreenIntegration {
   }
 
   setFlatMode(enabled) {
-    this.isFlatMode = Boolean(enabled);
-    if (!this.osScreenEl) return;
+    this.manualFlatMode = Boolean(enabled);
+    this._applyLayoutMode();
+  }
 
-    if (this.isFlatMode) {
-      this.osScreenEl.classList.add('flat-fallback-mode');
+  _applyLayoutMode() {
+    if (!this.osScreenEl) return;
+    const flat = this.manualFlatMode || this.webglForcedFlat;
+    const resp = this.responsiveActive && !flat;
+    const activeOverlay = flat || resp;
+
+    this.osScreenEl.classList.toggle('flat-fallback-mode', flat);
+    this.osScreenEl.classList.toggle('responsive-os-mode', resp);
+
+    if (activeOverlay) {
       if (this.osScreenEl.parentElement !== document.body) {
         document.body.appendChild(this.osScreenEl);
       }
       if (this.cssMountEl) this.cssMountEl.style.display = 'none';
-    } else if (this.cssRenderer && this.cssObject) {
-      this.osScreenEl.classList.remove('flat-fallback-mode');
+    } else {
       if (this.cssMountEl) this.cssMountEl.style.display = '';
-      // Re-attach back inside CSS3D DOM tree cleanly
-      this._initCSS3D();
+      if (this.cssObject && this.osScreenEl.parentElement !== this.cssRenderer?.domElement?.firstElementChild) {
+        // Re-mount cleanly back onto the 3D CRT monitor aperture when returning to Desk View or desktop >= 1025px
+        this.cssRenderer.domElement.innerHTML = '';
+        this.cssScene = new THREE.Scene();
+        const screenW = (this.workstation && this.workstation.screenWidth) || 1.28;
+        const cssScale = screenW / 1120;
+        this.cssObject = new THREE.CSS3DObject(this.osScreenEl);
+        this.cssObject.scale.set(cssScale, cssScale, cssScale);
+        this.cssScene.add(this.cssObject);
+        this.syncToMonitor();
+      }
     }
 
-    this._updateShieldState(this.cameraController.isMonitorFocused);
+    this._updateShieldState(this.cameraController.isMonitorFocused || this.cameraController.mode === 'APPROACH_MONITOR');
+
+    if (window.cdxOS && typeof window.cdxOS.onViewportChange === 'function') {
+      window.cdxOS.onViewportChange();
+    }
   }
 
   setMonitorPower(powered) {
@@ -107,8 +158,17 @@ class ScreenIntegration {
   }
 
   resize(w, h) {
-    if (this.cssRenderer && !this.isFlatMode) {
+    if (this.cssRenderer) {
       this.cssRenderer.setSize(w, h);
+    }
+    const mode = this.cameraController ? this.cameraController.mode : 'DESK';
+    const settledInside = this.cameraController && this.cameraController.isMonitorFocused && (mode === 'MONITOR' || mode === 'APP_FOCUS');
+    const nextResp = Boolean(settledInside && this.isResponsiveViewport());
+    if (nextResp !== this.responsiveActive) {
+      this.responsiveActive = nextResp;
+      this._applyLayoutMode();
+    } else if (window.cdxOS && typeof window.cdxOS.onViewportChange === 'function') {
+      window.cdxOS.onViewportChange();
     }
   }
 

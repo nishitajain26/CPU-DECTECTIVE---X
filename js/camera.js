@@ -1,12 +1,7 @@
 /**
- * CPU DETECTIVE X — Reference-Calibrated Camera Rig (IMG_2016.mp4 Smooth Spline Choreography)
- * Coordinates architectural isometric reveal & C1-continuous CatmullRomCurve3 spline camera glides:
- *   LOADING -> REVEAL (high front-right 3/4 isometric studio view at architectural 28deg FOV)
- *   -> DESK (bounded orbit + gentle pointer parallax)
- *   -> APPROACH_MONITOR (continuous arc around chair -> straight-on 00:11 desk alignment -> smooth CRT screen entry)
- *   -> MONITOR (live HTML Win95-style CDX OS inside cream CRT bezel)
- *   -> APP_FOCUS (forward focus zoom onto opened OS application window)
- *   -> RETURN_DESK (smooth spline exit back to centered isometric desk composition)
+ * CPU DETECTIVE X — Responsive & Reference-Calibrated Camera Rig (IMG_2016.mp4 Choreography)
+ * Preserves exact desktop framing (w >= 1180) while dynamically adapting FOV, bounding distance,
+ * touch orbit + pinch-to-zoom, tap tolerances, and spline curves across 320px-1024px portrait/landscape.
  */
 
 class CameraController {
@@ -21,48 +16,77 @@ class CameraController {
     this.focusedAppRect = null;
     this.listeners = new Set();
     this._timeline = null;
+    this._userAdjustedZoom = false;
 
-    // Centered architectural isometric framing (workstation compactly centered on pale periwinkle backdrop)
-    this.deskTarget = new THREE.Vector3(0.06, 0.24, 0.08);
     this.monitorFov = 31.5;
     this.appFocusFov = 29.5;
 
-    const mobile = this._isCompactViewport();
-    this.deskFov = mobile ? 34 : 28;
-    const initRadius = mobile ? 15.2 : 13.4;
+    const cfg = this._getResponsiveDeskConfig();
+    this.deskTarget = new THREE.Vector3(0.06, cfg.targetY, 0.08);
+    this.deskFov = cfg.deskFov;
 
     this.spherical = {
-      radius: initRadius,
-      targetRadius: initRadius,
-      theta: 0.63,
-      targetTheta: 0.63,
-      phi: 1.04,
-      targetPhi: 1.04
+      radius: cfg.radius,
+      targetRadius: cfg.radius,
+      theta: cfg.theta,
+      targetTheta: cfg.theta,
+      phi: cfg.phi,
+      targetPhi: cfg.phi
     };
 
     this.pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
     this.parallaxBlend = 0;
-    this.drag = { active: false, lastX: 0, lastY: 0, movedDist: 0 };
+    this.drag = {
+      active: false,
+      pointerId: null,
+      pointerType: 'mouse',
+      lastX: 0,
+      lastY: 0,
+      movedDist: 0,
+      pinchLastDist: 0
+    };
+    this._activePointers = new Map();
 
     // Initial slightly elevated studio approach pose behind black boot curtain
+    const factor = cfg.radius / 13.4;
     this.animProxy = {
-      px: 7.4,
-      py: 7.4,
-      pz: mobile ? 12.0 : 10.6,
-      tx: 0.06,
-      ty: 0.24,
-      tz: 0.08,
-      fov: mobile ? 36 : 30
+      px: 7.4 * factor,
+      py: 7.4 * factor,
+      pz: 10.6 * factor,
+      tx: this.deskTarget.x,
+      ty: this.deskTarget.y,
+      tz: this.deskTarget.z,
+      fov: cfg.deskFov + 2
     };
-    this.currentLookAt = new THREE.Vector3(0.06, 0.24, 0.08);
+    this.currentLookAt = this.deskTarget.clone();
 
     this._applyLoadingPose();
     this._bindEvents();
   }
 
-  _isCompactViewport() {
-    const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
-    return aspect < 0.85 || window.innerWidth <= 720;
+  _getResponsiveDeskConfig() {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const aspect = w / h;
+
+    // Exact preservation of desktop / laptop framing (>= 1180x640)
+    if (w >= 1180 && h >= 640) {
+      return { deskFov: 28, radius: 13.4, theta: 0.63, phi: 1.04, targetY: 0.24, compact: false };
+    }
+
+    // Mobile Portrait, Tablet Portrait, Tablet Landscape & Short Mobile Landscape
+    const deskFov = aspect < 0.72 ? 38 : aspect < 1.0 ? 35 : h <= 520 ? 32 : 30;
+    const fovRad = THREE.MathUtils.degToRad(deskFov);
+    const tanHalfV = Math.tan(fovRad / 2);
+    const tanHalfH = tanHalfV * Math.max(0.36, aspect);
+
+    // Bounding span of full workstation + chair + plant (~4.5w x ~2.9h world units)
+    const reqWidthR = 2.26 / (tanHalfH * 0.79);
+    const reqHeightR = 1.48 / (tanHalfV * 0.74);
+    const radius = THREE.MathUtils.clamp(Math.max(reqWidthR, reqHeightR), 11.8, 22.8);
+    const targetY = aspect < 0.85 ? 0.14 : h <= 520 ? 0.15 : 0.22;
+
+    return { deskFov, radius, theta: 0.63, phi: 1.04, targetY, compact: true };
   }
 
   onFocusChange(cb) {
@@ -130,14 +154,43 @@ class CameraController {
     return outVec;
   }
 
+  _getPinchDist() {
+    const pts = Array.from(this._activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   _bindEvents() {
     window.addEventListener('pointermove', (e) => {
-      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      this.pointer.x = nx;
-      this.pointer.y = ny;
+      if (e.pointerType !== 'touch') {
+        this.pointer.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        this.pointer.y = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+      }
 
-      if (this.drag.active && this.mode === 'DESK' && !this.isTransitioning) {
+      if (this._activePointers.has(e.pointerId)) {
+        this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      if (this.mode !== 'DESK' || this.isTransitioning) return;
+
+      // Two-finger pinch zoom on touch devices
+      if (this._activePointers.size === 2) {
+        const dist = this._getPinchDist();
+        if (this.drag.pinchLastDist > 0 && dist > 0) {
+          const delta = this.drag.pinchLastDist - dist;
+          this.spherical.targetRadius = THREE.MathUtils.clamp(
+            this.spherical.targetRadius + delta * 0.032,
+            4.2,
+            24.5
+          );
+          this._userAdjustedZoom = true;
+          this.drag.movedDist += Math.abs(delta);
+        }
+        this.drag.pinchLastDist = dist;
+        return;
+      }
+
+      if (this.drag.active && this.drag.pointerId === e.pointerId) {
         const dx = e.clientX - this.drag.lastX;
         const dy = e.clientY - this.drag.lastY;
         this.drag.movedDist += Math.hypot(dx, dy);
@@ -145,12 +198,12 @@ class CameraController {
         this.drag.lastY = e.clientY;
 
         this.spherical.targetTheta = THREE.MathUtils.clamp(
-          this.spherical.targetTheta - dx * 0.004,
+          this.spherical.targetTheta - dx * 0.0042,
           -0.65,
           1.05
         );
         this.spherical.targetPhi = THREE.MathUtils.clamp(
-          this.spherical.targetPhi - dy * 0.0032,
+          this.spherical.targetPhi - dy * 0.0034,
           0.74,
           1.36
         );
@@ -159,15 +212,34 @@ class CameraController {
 
     this.domElement.addEventListener('pointerdown', (e) => {
       if (this.mode !== 'DESK' || this.isTransitioning) return;
-      this.drag.active = true;
-      this.drag.lastX = e.clientX;
-      this.drag.lastY = e.clientY;
-      this.drag.movedDist = 0;
+      this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this._activePointers.size === 1) {
+        this.drag.active = true;
+        this.drag.pointerId = e.pointerId;
+        this.drag.pointerType = e.pointerType || 'mouse';
+        this.drag.lastX = e.clientX;
+        this.drag.lastY = e.clientY;
+        this.drag.movedDist = 0;
+        this.drag.pinchLastDist = 0;
+      } else if (this._activePointers.size === 2) {
+        this.drag.active = false;
+        this.drag.pinchLastDist = this._getPinchDist();
+      }
     });
 
-    window.addEventListener('pointerup', () => {
-      this.drag.active = false;
-    });
+    const clearPointer = (e) => {
+      this._activePointers.delete(e.pointerId);
+      if (this.drag.pointerId === e.pointerId) {
+        this.drag.active = false;
+        this.drag.pointerId = null;
+      }
+      if (this._activePointers.size < 2) {
+        this.drag.pinchLastDist = 0;
+      }
+    };
+    window.addEventListener('pointerup', clearPointer);
+    window.addEventListener('pointercancel', clearPointer);
 
     this.domElement.addEventListener(
       'wheel',
@@ -177,15 +249,17 @@ class CameraController {
         this.spherical.targetRadius = THREE.MathUtils.clamp(
           this.spherical.targetRadius + e.deltaY * 0.005,
           4.2,
-          18.0
+          24.5
         );
+        this._userAdjustedZoom = true;
       },
       { passive: false }
     );
   }
 
   wasRecentDrag() {
-    return this.drag.movedDist > 6;
+    const threshold = this.drag.pointerType === 'touch' ? 16 : 6;
+    return this.drag.movedDist > threshold;
   }
 
   _getScreenDimensions() {
@@ -212,8 +286,7 @@ class CameraController {
     const fovRad = THREE.MathUtils.degToRad(targetFov);
     const aspect = Math.max(0.35, this.camera.aspect || 1.333);
 
-    // Matches reference 00:13-00:15: cream CRT bezel frames bright teal Win95 CDX OS cleanly
-    const targetFill = aspect < 0.85 ? 0.88 : 0.94;
+    const targetFill = aspect < 0.85 ? 0.90 : 0.94;
     const distH = (screenH / 2) / (Math.tan(fovRad / 2) * targetFill);
     const tanHalfH = Math.tan(fovRad / 2) * aspect;
     const distW = (screenW / 2) / (tanHalfH * targetFill);
@@ -257,7 +330,7 @@ class CameraController {
   }
 
   /**
-   * Stage 1 Reveal: Gentle architectural studio settle onto centered desk (IMG_2016 00:05-00:09)
+   * Stage 1 Reveal: Gentle architectural studio settle onto centered desk
    */
   playEntrance() {
     this._killTimeline();
@@ -267,21 +340,24 @@ class CameraController {
     this.isTransitioning = true;
     this.drag.active = false;
     this.parallaxBlend = 0;
+    this._userAdjustedZoom = false;
 
-    const mobile = this._isCompactViewport();
-    this.deskFov = mobile ? 34 : 28;
-    this.spherical.targetRadius = mobile ? 15.2 : 13.4;
-    this.spherical.targetTheta = 0.63;
-    this.spherical.targetPhi = 1.04;
+    const cfg = this._getResponsiveDeskConfig();
+    this.deskFov = cfg.deskFov;
+    this.deskTarget.set(0.06, cfg.targetY, 0.08);
+    this.spherical.targetRadius = cfg.radius;
+    this.spherical.targetTheta = cfg.theta;
+    this.spherical.targetPhi = cfg.phi;
 
+    const factor = cfg.radius / 13.4;
     this.animProxy = {
-      px: 7.4,
-      py: 7.4,
-      pz: mobile ? 12.0 : 10.6,
-      tx: 0.06,
-      ty: 0.24,
-      tz: 0.08,
-      fov: mobile ? 36 : 30
+      px: 7.4 * factor,
+      py: 7.4 * factor,
+      pz: 10.6 * factor,
+      tx: this.deskTarget.x,
+      ty: this.deskTarget.y,
+      tz: this.deskTarget.z,
+      fov: cfg.deskFov + 2
     };
     this._applyProxyToCamera();
 
@@ -335,9 +411,7 @@ class CameraController {
   }
 
   /**
-   * Stage 2 Monitor Entry (IMG_2016 00:10 -> 00:11 -> 00:13):
-   * Single C1-continuous CatmullRomCurve3 spline glide: arcs smoothly around chair -> passes square
-   * straight-on in front of CRT + PC + keyboard (00:11) -> continues seamlessly into screen (00:13)
+   * Stage 2 Monitor Entry (Continuous spline curve calibrated across desktop, tablet & portrait mobile)
    */
   focusMonitor() {
     if (this.mode === 'MONITOR' || this.mode === 'APPROACH_MONITOR') return;
@@ -348,6 +422,7 @@ class CameraController {
     this.focusedAppRect = null;
     this.isTransitioning = true;
     this.drag.active = false;
+    this._activePointers.clear();
     this.parallaxBlend = 0;
     this._syncProxyFromCamera();
     if (!wasInsideApp) this._notifyFocus();
@@ -392,17 +467,21 @@ class CameraController {
       return;
     }
 
-    // Spline waypoints matching IMG_2016.mp4 00:10 -> 00:11 -> 00:13
     const startPos = this.camera.position.clone();
     const startTarget = this.currentLookAt.clone();
     const startFov = this.camera.fov;
 
-    const swingPos = new THREE.Vector3(3.15, 2.30, 6.25);
+    const aspect = Math.max(0.38, this.camera.aspect || 1.333);
+    const frontDist = aspect < 0.9
+      ? THREE.MathUtils.clamp(2.25 / (Math.tan(THREE.MathUtils.degToRad(34) / 2) * aspect * 0.80), 3.4, 6.2)
+      : 3.25;
+    const scaleFactor = frontDist / 3.25;
+
+    const swingPos = new THREE.Vector3(3.15 * scaleFactor, 2.30 * Math.max(1, scaleFactor * 0.85), 6.25 * scaleFactor);
     const swingTarget = new THREE.Vector3(0.02, 0.56, 0.04);
 
-    // Exact 00:11 straight-on desk framing: CRT + PC + keyboard + papers + binder files + mug
-    const frontDeskPos = lookTarget.clone().addScaledVector(normal, 3.25);
-    frontDeskPos.y = 0.78;
+    const frontDeskPos = lookTarget.clone().addScaledVector(normal, frontDist);
+    frontDeskPos.y = aspect < 0.9 ? 0.72 : 0.78;
     const frontDeskTarget = new THREE.Vector3(lookTarget.x, lookTarget.y - 0.14, lookTarget.z);
 
     const posCurve = new THREE.CatmullRomCurve3(
@@ -424,7 +503,7 @@ class CameraController {
 
     const tl = gsap.to(splineState, {
       u: 1,
-      duration: 2.35,
+      duration: aspect < 0.9 ? 1.85 : 2.35,
       ease: 'power3.inOut',
       onUpdate: () => {
         const u = THREE.MathUtils.clamp(splineState.u, 0, 1);
@@ -443,12 +522,21 @@ class CameraController {
   }
 
   /**
-   * Stage 3 In-OS Application Focus: Smooth forward zoom onto opened application window
+   * Stage 3 In-OS Application Focus
    */
   focusWindowRegion(rect) {
     if (!rect) return;
     if (this.mode === 'DESK' || this.mode === 'REVEAL' || this.mode === 'RETURN_DESK') {
       this.focusedAppRect = { ...rect };
+      return;
+    }
+
+    const osEl = document.getElementById('cdx-os-screen');
+    if (osEl && (osEl.classList.contains('responsive-os-mode') || osEl.classList.contains('flat-fallback-mode'))) {
+      this.focusedAppRect = { ...rect };
+      this.mode = 'APP_FOCUS';
+      this.isMonitorFocused = true;
+      this._notifyFocus();
       return;
     }
 
@@ -503,11 +591,19 @@ class CameraController {
 
   exitApplicationFocus() {
     if (this.mode !== 'APP_FOCUS' && !this.focusedAppRect) return;
+    const osEl = document.getElementById('cdx-os-screen');
+    if (osEl && (osEl.classList.contains('responsive-os-mode') || osEl.classList.contains('flat-fallback-mode'))) {
+      this.focusedAppRect = null;
+      this.mode = 'MONITOR';
+      this.isMonitorFocused = true;
+      this._notifyFocus();
+      return;
+    }
     this.focusMonitor();
   }
 
   /**
-   * Smooth Spline Exit: Pull out from CRT screen -> glide back to isometric desk composition
+   * Smooth Spline Exit back to responsive centered isometric desk composition
    */
   focusDesk() {
     if (
@@ -520,11 +616,19 @@ class CameraController {
     }
     this._killTimeline();
 
+    const cfg = this._getResponsiveDeskConfig();
+    this.deskFov = cfg.deskFov;
+    this.deskTarget.set(0.06, cfg.targetY, 0.08);
+    if (!this._userAdjustedZoom) {
+      this.spherical.targetRadius = cfg.radius;
+    }
+
     this.isMonitorFocused = false;
     this.focusedAppRect = null;
     this.isTransitioning = true;
     this.mode = 'RETURN_DESK';
     this.drag.active = false;
+    this._activePointers.clear();
     this.parallaxBlend = 0;
     this._notifyFocus();
 
@@ -533,9 +637,16 @@ class CameraController {
     const startTarget = this.currentLookAt.clone();
     const startFov = this.camera.fov;
 
-    const frontDeskPos = lookTarget.clone().addScaledVector(normal, 3.25);
-    frontDeskPos.y = 0.78;
+    const aspect = Math.max(0.38, this.camera.aspect || 1.333);
+    const frontDist = aspect < 0.9
+      ? THREE.MathUtils.clamp(2.25 / (Math.tan(THREE.MathUtils.degToRad(34) / 2) * aspect * 0.80), 3.4, 6.2)
+      : 3.25;
+    const scaleFactor = frontDist / 3.25;
+
+    const frontDeskPos = lookTarget.clone().addScaledVector(normal, frontDist);
+    frontDeskPos.y = aspect < 0.9 ? 0.72 : 0.78;
     const frontDeskTarget = new THREE.Vector3(lookTarget.x, lookTarget.y - 0.14, lookTarget.z);
+    const swingPos = new THREE.Vector3(3.15 * scaleFactor, 2.30 * Math.max(1, scaleFactor * 0.85), 6.25 * scaleFactor);
 
     const destPos = this._computeDeskPosition(
       this.spherical.targetTheta,
@@ -568,7 +679,7 @@ class CameraController {
     }
 
     const posCurve = new THREE.CatmullRomCurve3(
-      [startPos, frontDeskPos, new THREE.Vector3(3.15, 2.30, 6.25), destPos.clone()],
+      [startPos, frontDeskPos, swingPos, destPos.clone()],
       false,
       'centripetal',
       0.5
@@ -586,7 +697,7 @@ class CameraController {
 
     const tl = gsap.to(splineState, {
       u: 1,
-      duration: 1.55,
+      duration: 1.45,
       ease: 'power3.inOut',
       onUpdate: () => {
         const u = THREE.MathUtils.clamp(splineState.u, 0, 1);
@@ -605,10 +716,14 @@ class CameraController {
   }
 
   onResize() {
-    if (this.isTransitioning) return;
+    const cfg = this._getResponsiveDeskConfig();
+    this.deskFov = cfg.deskFov;
+    this.deskTarget.set(0.06, cfg.targetY, 0.08);
+    if (!this._userAdjustedZoom) {
+      this.spherical.targetRadius = cfg.radius;
+    }
 
-    const mobile = this._isCompactViewport();
-    this.deskFov = mobile ? 34 : 28;
+    if (this.isTransitioning) return;
 
     if (this.mode === 'APP_FOCUS' && this.focusedAppRect) {
       const { camPos, lookTarget } = this._getAppWindowPose(this.focusedAppRect, this.appFocusFov);

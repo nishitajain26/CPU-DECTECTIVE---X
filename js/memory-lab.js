@@ -110,7 +110,7 @@ window.mountMemoryLab = function mountMemoryLab(container, { sceneController, sh
     stackEl.innerHTML = LAYERS.map((l) => {
       const lit = activeTiers.has(l.id);
       return `
-        <div style="display:grid;grid-template-columns:1.2fr 0.75fr 1.05fr 64px;gap:6px;align-items:center;padding:5px 8px;background:${lit ? 'rgba(216,166,87,0.14)' : '#171b22'};border:1px solid ${lit ? '#d8a657' : '#303846'};font-family:var(--font-mono);font-size:10px;border-radius:2px;">
+        <div class="mem-tier-row" style="background:${lit ? 'rgba(216,166,87,0.14)' : '#171b22'};border:1px solid ${lit ? '#d8a657' : '#303846'};">
           <strong style="color:${lit ? '#f6dcb0' : '#d8a657'};">${Helpers.escapeHtml(l.name)}</strong>
           <span>${Helpers.escapeHtml(l.cap)}</span>
           <span style="color:#aeb8c7;">${Helpers.escapeHtml(l.latency)}</span>
@@ -164,7 +164,7 @@ window.mountMemoryLab = function mountMemoryLab(container, { sceneController, sh
           : recent
               .map(
                 (t) => `
-            <div style="display:flex;justify-content:space-between;padding:4px 6px;border-bottom:1px solid #29303d;color:${t.hit ? '#8de0a8' : '#e0a96d'};">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:4px 6px;border-bottom:1px solid #29303d;color:${t.hit ? '#8de0a8' : '#e0a96d'};">
               <span>${Helpers.toHex8(t.addr)}H (${t.binary || Helpers.toBin8(t.addr)})</span>
               <span>Set ${t.index} Tag ${t.tag}</span>
               <strong>${t.hit ? 'L1 HIT (1 ns)' : 'MISS -> RAM (75 ns)'}</strong>

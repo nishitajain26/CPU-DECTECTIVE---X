@@ -53,7 +53,7 @@ window.mountCPUSimulatorLab = function mountCPUSimulatorLab(container, { sceneCo
             </div>
           </div>
 
-          <div id="cpu-fde-pipeline" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;"></div>
+          <div id="cpu-fde-pipeline" class="cdx-grid-3-compact" style="margin-top:8px;"></div>
 
           <div style="margin-top:8px;" class="app-card" id="cpu-inspector-panel"></div>
         </div>
@@ -61,7 +61,7 @@ window.mountCPUSimulatorLab = function mountCPUSimulatorLab(container, { sceneCo
         <div class="app-card">
           <h3>Live Registers, Buses & Control Signals</h3>
           <div class="reg-grid" id="cpu-live-regs" style="margin-bottom:8px;"></div>
-          <div id="cpu-bus-strip" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;"></div>
+          <div id="cpu-bus-strip" class="cdx-grid-3-compact" style="margin-bottom:8px;"></div>
           <div class="flag-strip" id="cpu-live-signals" style="margin-bottom:10px;"></div>
 
           <h3>Processor Subsystems (12 Units)</h3>

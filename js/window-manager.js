@@ -19,13 +19,84 @@ class WindowManager {
     this._initDragging();
   }
 
+  _isCompactDesktop() {
+    const dw = this.desktopEl ? this.desktopEl.clientWidth : window.innerWidth;
+    const scr = this.sceneController && this.sceneController.screenIntegration;
+    return Boolean((scr && scr.isFlatMode) && (dw <= 1040 || window.innerWidth <= 1024 || window.innerHeight <= 620));
+  }
+
+  _isSmallPhoneDesktop() {
+    const dw = this.desktopEl ? this.desktopEl.clientWidth : window.innerWidth;
+    const scr = this.sceneController && this.sceneController.screenIntegration;
+    return Boolean((scr && scr.isFlatMode) && (dw <= 780 || window.innerWidth <= 780 || window.innerHeight <= 520));
+  }
+
+  _computeWindowBounds(appDef) {
+    const deskW = Math.max(260, (this.desktopEl && this.desktopEl.clientWidth) || 1120);
+    const deskH = Math.max(220, (this.desktopEl && this.desktopEl.clientHeight) || 804);
+
+    if (this._isSmallPhoneDesktop()) {
+      return { left: 4, top: 4, width: Math.max(240, deskW - 8), height: Math.max(180, deskH - 8) };
+    }
+
+    if (this._isCompactDesktop()) {
+      const w = Math.min(appDef.width || 860, deskW - 20);
+      const h = Math.min(appDef.height || 600, deskH - 20);
+      const left = Math.max(8, Math.round((deskW - w) / 2));
+      const top = Math.max(8, Math.round((deskH - h) / 2));
+      return { left, top, width: w, height: h };
+    }
+
+    const offsetStep = (this.cascadeIndex % 6) * 24;
+    const winW = Math.min(appDef.width || 860, deskW - 36);
+    const winH = Math.min(appDef.height || 600, deskH - 28);
+    const left = Math.max(24, Math.min(deskW - winW - 20, (appDef.x || 128) + offsetStep));
+    const top = Math.max(14, Math.min(deskH - winH - 16, (appDef.y || 26) + offsetStep));
+    return { left, top, width: winW, height: winH };
+  }
+
+  reclampAllWindows() {
+    const deskW = Math.max(260, (this.desktopEl && this.desktopEl.clientWidth) || 1120);
+    const deskH = Math.max(220, (this.desktopEl && this.desktopEl.clientHeight) || 804);
+    const smallPhone = this._isSmallPhoneDesktop();
+    const compact = this._isCompactDesktop();
+
+    this.windows.forEach((w) => {
+      if (!w || !w.el || w.maximized) return;
+      if (smallPhone) {
+        w.el.style.left = '4px';
+        w.el.style.top = '4px';
+        w.el.style.width = `${Math.max(240, deskW - 8)}px`;
+        w.el.style.height = `${Math.max(180, deskH - 8)}px`;
+      } else if (compact) {
+        const tgtW = Math.min(w.app.width || 860, deskW - 20);
+        const tgtH = Math.min(w.app.height || 600, deskH - 20);
+        w.el.style.width = `${tgtW}px`;
+        w.el.style.height = `${tgtH}px`;
+        const curL = parseFloat(w.el.style.left) || 8;
+        const curT = parseFloat(w.el.style.top) || 8;
+        w.el.style.left = `${Math.max(6, Math.min(deskW - tgtW - 6, curL))}px`;
+        w.el.style.top = `${Math.max(6, Math.min(deskH - tgtH - 6, curT))}px`;
+      } else {
+        const tgtW = Math.min(w.app.width || 860, deskW - 36);
+        const tgtH = Math.min(w.app.height || 600, deskH - 28);
+        w.el.style.width = `${tgtW}px`;
+        w.el.style.height = `${tgtH}px`;
+        const curL = parseFloat(w.el.style.left) || 24;
+        const curT = parseFloat(w.el.style.top) || 14;
+        w.el.style.left = `${Math.max(12, Math.min(deskW - tgtW - 12, curL))}px`;
+        w.el.style.top = `${Math.max(8, Math.min(deskH - tgtH - 8, curT))}px`;
+      }
+    });
+  }
+
   _initDragging() {
     let dragState = null;
 
     const onMove = (e) => {
-      if (!dragState) return;
+      if (!dragState || (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
       const winObj = this.windows.get(dragState.id);
-      if (!winObj || winObj.maximized) return;
+      if (!winObj || winObj.maximized || this._isSmallPhoneDesktop()) return;
 
       const deskRect = this.desktopEl.getBoundingClientRect();
       const scaleX = this.desktopEl.clientWidth / Math.max(1, deskRect.width);
@@ -34,10 +105,11 @@ class WindowManager {
       const dx = (e.clientX - dragState.startX) * scaleX;
       const dy = (e.clientY - dragState.startY) * scaleY;
 
-      const maxX = Math.max(40, this.desktopEl.clientWidth - 160);
-      const maxY = Math.max(40, this.desktopEl.clientHeight - 80);
+      const winW = parseFloat(winObj.el.style.width) || winObj.el.offsetWidth || 400;
+      const maxX = Math.max(20, this.desktopEl.clientWidth - Math.min(winW, 180));
+      const maxY = Math.max(20, this.desktopEl.clientHeight - 64);
 
-      const nextLeft = Math.max(10, Math.min(maxX, dragState.origLeft + dx));
+      const nextLeft = Math.max(4, Math.min(maxX, dragState.origLeft + dx));
       const nextTop = Math.max(0, Math.min(maxY, dragState.origTop + dy));
 
       winObj.el.style.left = `${Math.round(nextLeft)}px`;
@@ -45,7 +117,8 @@ class WindowManager {
       dragState.moved = true;
     };
 
-    const onUp = () => {
+    const onUp = (e) => {
+      if (dragState && dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
       if (dragState && dragState.moved) {
         const winObj = this.windows.get(dragState.id);
         if (winObj) this._syncCameraToWindow(winObj);
@@ -55,15 +128,17 @@ class WindowManager {
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 
     this._startDrag = (id, e) => {
       const winObj = this.windows.get(id);
-      if (!winObj || winObj.maximized) return;
+      if (!winObj || winObj.maximized || this._isSmallPhoneDesktop()) return;
       if (e.target.closest('.os-win-btn')) return;
 
       this.focusWindow(id);
       dragState = {
         id,
+        pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
         origLeft: parseFloat(winObj.el.style.left) || 0,
@@ -88,15 +163,8 @@ class WindowManager {
       return existing;
     }
 
-    const offsetStep = (this.cascadeIndex % 6) * 24;
+    const { left, top, width: winW, height: winH } = this._computeWindowBounds(appDef);
     this.cascadeIndex++;
-
-    const deskW = this.desktopEl.clientWidth || 1120;
-    const deskH = this.desktopEl.clientHeight || 770;
-    const winW = Math.min(appDef.width || 860, deskW - 36);
-    const winH = Math.min(appDef.height || 600, deskH - 28);
-    const left = Math.max(24, Math.min(deskW - winW - 20, (appDef.x || 128) + offsetStep));
-    const top = Math.max(14, Math.min(deskH - winH - 16, (appDef.y || 26) + offsetStep));
 
     const winEl = document.createElement('section');
     winEl.className = 'os-window opening';
@@ -238,6 +306,16 @@ class WindowManager {
     const changedActive = this.activeWindowId !== id;
 
     this.topZ++;
+    if (this.topZ >= 260) {
+      let zBase = 60;
+      Array.from(this.windows.values())
+        .sort((a, b) => (parseInt(a.el.style.zIndex || '60', 10) - parseInt(b.el.style.zIndex || '60', 10)))
+        .forEach((w) => {
+          zBase++;
+          w.el.style.zIndex = String(zBase);
+        });
+      this.topZ = zBase + 1;
+    }
     this.activeWindowId = id;
     target.el.style.zIndex = String(this.topZ);
 

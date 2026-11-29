@@ -203,7 +203,7 @@ window.mountCPUBuilder = function mountCPUBuilder(container, { sceneController, 
           : wires
               .map(
                 (w, idx) => `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 6px;border-bottom:1px solid #262c38;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-bottom:1px solid #262c38;">
                 <span>${Helpers.escapeHtml(w.fromUid)}.${Helpers.escapeHtml(w.fromPort)} -> ${Helpers.escapeHtml(w.toUid)}.${Helpers.escapeHtml(w.toPort)} [${Helpers.escapeHtml(w.domain)}]</span>
                 <button type="button" class="cdx-btn danger" data-del-wire="${idx}" style="padding:1px 6px;font-size:10px;">×</button>
               </div>

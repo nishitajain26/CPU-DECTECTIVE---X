@@ -59,12 +59,14 @@
       btnAppBack.style.display = inApp ? 'inline-flex' : 'none';
     }
     if (hintBar) {
+      const compactOs = sceneCtrl && sceneCtrl.screenIntegration && sceneCtrl.screenIntegration.isFlatMode;
       hintBar.textContent = inApp
         ? 'Inside App · Close (×) or press ESC for Desktop'
         : focused
         ? 'CDX OS Desktop · Click an icon or link · ESC for Desk'
         : 'Click anywhere _';
-      hintBar.style.opacity = focused ? '0' : '1';
+      hintBar.style.opacity = focused || compactOs ? '0' : '1';
+      hintBar.style.display = focused ? 'none' : '';
     }
   }
 
@@ -88,6 +90,7 @@
         applications: apps,
         onShutdown: () => shutdownToBootScreen()
       });
+      window.cdxOS = osInstance;
 
       apps.forEach((a) => {
         const origMount = a.mount;

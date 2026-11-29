@@ -445,6 +445,8 @@
   margin-top: 3px;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   background: #1b2029;
   border-top: 2px solid #595d62;
   border-left: 2px solid #595d62;
@@ -480,7 +482,7 @@
   align-items: center;
   padding: 0 6px;
   gap: 6px;
-  z-index: 200;
+  z-index: 320;
   position: relative;
 }
 
@@ -618,7 +620,7 @@
   position: absolute;
   bottom: 36px;
   left: 4px;
-  width: 288px;
+  width: min(288px, calc(100% - 12px));
   background: #c6c8ca;
   border-top: 2px solid #ffffff;
   border-left: 2px solid #ffffff;
@@ -626,9 +628,10 @@
   border-bottom: 2px solid #3c3f43;
   border-radius: 0;
   box-shadow: 4px -6px 24px rgba(0, 0, 0, 0.48);
-  z-index: 300;
+  z-index: 380;
   display: none;
   overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 #cdx-start-menu.open {
@@ -662,6 +665,8 @@
   gap: 1px;
   max-height: 440px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .start-menu-item {
@@ -750,34 +755,345 @@
   transform: translateY(0);
 }
 
-/* Mobile / Flat Mode Responsiveness */
-@media (max-width: 680px) {
-  #cdx-desktop-icons {
+/* ==========================================================================
+   ANCHORED CUSTOM SELECT DROPDOWNS (Prevents CSS3D / Mobile Select Jumping)
+   ========================================================================== */
+.cdx-select-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.cdx-select-native-hidden {
+  position: absolute !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+}
+
+.cdx-select-trigger {
+  width: 100%;
+  min-height: 32px;
+  background: #161a21;
+  border: 1px solid #3d4657;
+  color: #eef2f7;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 6px 28px 6px 9px;
+  border-radius: 3px;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  touch-action: manipulation;
+}
+
+.cdx-select-trigger:hover,
+.cdx-select-trigger[aria-expanded="true"] {
+  border-color: #d8a657;
+  color: #ffffff;
+}
+
+.cdx-select-arrow {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 9px;
+  color: #d8a657;
+  pointer-events: none;
+}
+
+#cdx-floating-select-menu {
+  position: absolute;
+  z-index: 420;
+  display: none;
+  flex-direction: column;
+  background: #181d26;
+  border: 1px solid #d8a657;
+  border-radius: 3px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 3px;
+  gap: 2px;
+}
+
+#cdx-floating-select-menu.open {
+  display: flex;
+}
+
+.cdx-select-opt {
+  width: 100%;
+  padding: 7px 9px;
+  min-height: 32px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: #dce2ec;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: normal;
+  word-break: break-word;
+  touch-action: manipulation;
+}
+
+.cdx-select-opt:hover,
+.cdx-select-opt:focus-visible {
+  background: #2b3444;
+  color: #ffffff;
+  outline: none;
+}
+
+.cdx-select-opt.selected {
+  background: rgba(216, 166, 87, 0.2);
+  border-color: rgba(216, 166, 87, 0.55);
+  color: #f6dcb0;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   MOBILE & TABLET RESPONSIVE OS LAYOUT (320px - 1024px Portrait & Landscape)
+   ========================================================================== */
+#cdx-os-screen.responsive-os-mode .os-desktop-icon,
+#cdx-os-screen.flat-fallback-mode .os-desktop-icon {
+  touch-action: manipulation;
+}
+
+@media (max-width: 1024px), (max-height: 620px) {
+  #cdx-os-screen.responsive-os-mode #cdx-os-desktop,
+  #cdx-os-screen.flat-fallback-mode #cdx-os-desktop {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  #cdx-os-screen.responsive-os-mode #cdx-desktop-icons,
+  #cdx-os-screen.flat-fallback-mode #cdx-desktop-icons {
+    grid-auto-flow: column;
+    grid-template-rows: repeat(5, 84px);
+    grid-auto-columns: 96px;
+    gap: 4px 6px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-welcome-window,
+  #cdx-os-screen.flat-fallback-mode .os-welcome-window {
+    left: 222px;
+    top: 18px;
+    right: 16px;
+    bottom: 18px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .welcome-main-title,
+  #cdx-os-screen.flat-fallback-mode .welcome-main-title {
+    font-size: clamp(24px, 4.2vw, 38px);
+  }
+
+  #cdx-os-screen.responsive-os-mode .welcome-main-sub,
+  #cdx-os-screen.flat-fallback-mode .welcome-main-sub {
+    font-size: clamp(13px, 2vw, 17px);
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-window,
+  #cdx-os-screen.flat-fallback-mode .os-window {
+    min-width: 0;
+    min-height: 220px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-titlebar,
+  #cdx-os-screen.flat-fallback-mode .os-titlebar {
+    height: 34px;
+    padding: 0 6px 0 10px;
+    touch-action: none;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-win-btn,
+  #cdx-os-screen.flat-fallback-mode .os-win-btn {
+    width: 28px;
+    height: 26px;
+    font-size: 13px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-window-body,
+  #cdx-os-screen.flat-fallback-mode .os-window-body {
+    padding: 12px;
+  }
+
+  #cdx-os-screen.responsive-os-mode #cdx-taskbar,
+  #cdx-os-screen.flat-fallback-mode #cdx-taskbar {
+    height: 42px;
+    padding: 0 6px;
+    gap: 5px;
+  }
+
+  #cdx-os-screen.responsive-os-mode #btn-os-start,
+  #cdx-os-screen.flat-fallback-mode #btn-os-start {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .taskbar-tab,
+  #cdx-os-screen.flat-fallback-mode .taskbar-tab {
+    height: 30px;
+    max-width: 124px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .taskbar-tray,
+  #cdx-os-screen.flat-fallback-mode .taskbar-tray {
+    height: 30px;
+    gap: 5px;
+    padding: 0 6px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .start-menu-item,
+  #cdx-os-screen.flat-fallback-mode .start-menu-item {
+    min-height: 36px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .cdx-select-trigger,
+  #cdx-os-screen.flat-fallback-mode .cdx-select-trigger {
+    min-height: 36px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .cdx-select-opt,
+  #cdx-os-screen.flat-fallback-mode .cdx-select-opt {
+    min-height: 36px;
+    padding: 8px 10px;
+  }
+}
+
+@media (max-width: 780px) {
+  #cdx-os-screen.responsive-os-mode #cdx-os-desktop,
+  #cdx-os-screen.flat-fallback-mode #cdx-os-desktop {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  #cdx-os-screen.responsive-os-mode #cdx-desktop-icons,
+  #cdx-os-screen.flat-fallback-mode #cdx-desktop-icons {
+    position: static;
+    display: grid;
     grid-auto-flow: row;
     grid-template-rows: none;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-columns: unset;
-    right: 10px;
+    gap: 6px;
+    width: 100%;
   }
 
-  .os-welcome-window {
-    left: 10px;
-    right: 10px;
+  #cdx-os-screen.responsive-os-mode .os-desktop-icon,
+  #cdx-os-screen.flat-fallback-mode .os-desktop-icon {
+    min-height: 68px;
+    padding: 6px 4px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-welcome-window,
+  #cdx-os-screen.flat-fallback-mode .os-welcome-window {
+    position: relative;
+    left: auto;
+    right: auto;
     top: auto;
-    bottom: 44px;
+    bottom: auto;
+    width: 100%;
+    flex-shrink: 0;
   }
 
-  .welcome-main-title {
-    font-size: 24px;
+  #cdx-os-screen.responsive-os-mode .win95-welcome-body,
+  #cdx-os-screen.flat-fallback-mode .win95-welcome-body {
+    padding: 16px 12px;
   }
 
-  .welcome-main-sub {
-    font-size: 13px;
+  #cdx-os-screen.responsive-os-mode .welcome-links-bar,
+  #cdx-os-screen.flat-fallback-mode .welcome-links-bar {
+    gap: 8px 12px;
+    margin-top: 14px;
   }
 
-  .os-window {
+  #cdx-os-screen.responsive-os-mode .welcome-link,
+  #cdx-os-screen.flat-fallback-mode .welcome-link {
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-window,
+  #cdx-os-screen.flat-fallback-mode .os-window {
+    left: 4px !important;
+    top: 4px !important;
+    width: calc(100% - 8px) !important;
+    height: calc(100% - 8px) !important;
     min-width: 0;
-    left: 6px !important;
-    width: calc(100% - 12px) !important;
+  }
+
+  .tray-vol-slider,
+  .tray-clock-sep,
+  #cdx-os-clock {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  #cdx-os-screen.responsive-os-mode .os-icon-label,
+  #cdx-os-screen.flat-fallback-mode .os-icon-label {
+    font-size: 9.5px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-window-body,
+  #cdx-os-screen.flat-fallback-mode .os-window-body {
+    padding: 9px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-title-badge,
+  #cdx-os-screen.flat-fallback-mode .os-title-badge {
+    display: none;
+  }
+}
+
+@media (max-height: 520px) and (max-width: 1024px) {
+  #cdx-os-screen.responsive-os-mode #cdx-os-desktop,
+  #cdx-os-screen.flat-fallback-mode #cdx-os-desktop {
+    display: block;
+    padding: 0;
+  }
+
+  #cdx-os-screen.responsive-os-mode #cdx-desktop-icons,
+  #cdx-os-screen.flat-fallback-mode #cdx-desktop-icons {
+    position: relative;
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 8px;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-welcome-window,
+  #cdx-os-screen.flat-fallback-mode .os-welcome-window {
+    position: relative;
+    margin: 0 8px 8px 8px;
+    width: auto;
+  }
+
+  #cdx-os-screen.responsive-os-mode .os-window,
+  #cdx-os-screen.flat-fallback-mode .os-window {
+    left: 4px !important;
+    top: 4px !important;
+    width: calc(100% - 8px) !important;
+    height: calc(100% - 8px) !important;
   }
 }

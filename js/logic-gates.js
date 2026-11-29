@@ -334,7 +334,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
             ${gatesOrder.map((g) => `<button type="button" class="cdx-btn" data-cb-add="${g}">+ ${g}</button>`).join('')}
             <button type="button" class="cdx-btn primary" data-cb-add="LED">+ LED Out</button>
           </div>
-          <select class="cdx-select" id="sel-cb-preset" style="width:175px;">
+          <select class="cdx-select cdx-inline-select" id="sel-cb-preset">
             <option value="">Load Preset Circuit...</option>
             <option value="half_adder">Half Adder (XOR + AND)</option>
             <option value="full_adder">Full Adder (5 Gates)</option>
@@ -343,7 +343,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
           </select>
         </div>
 
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
+        <div class="cdx-toolbar-row">
           <div class="cdx-btn-row">
             ${switches
               .map(
@@ -361,105 +361,111 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
         </div>
       </div>
 
-      <div class="app-split-lab" style="grid-template-columns:1.38fr 0.92fr;">
+      <div class="lg-builder-split">
         <div class="app-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <div class="cdx-toolbar-row" style="margin-bottom:6px;">
             <h3 style="margin:0;">Interactive Schematic Workspace</h3>
             <span style="font-family:var(--font-mono);font-size:10px;color:#aeb8c7;">Nodes: ${state.nodes.length} | Wires: ${state.wires.length}</span>
           </div>
 
-          <svg id="lg-builder-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" width="100%" style="height:265px;background:#12161d;border:1px solid #353e4e;border-radius:4px;touch-action:none;user-select:none;">
-            <defs>
-              <pattern id="cdx-lg-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
-              </pattern>
-            </defs>
-            <rect width="${SVG_W}" height="${SVG_H}" fill="url(#cdx-lg-grid)"/>
+          <div class="cdx-svg-scroll-wrap">
+            <svg id="lg-builder-svg" viewBox="0 0 ${SVG_W} ${SVG_H}" width="100%" style="height:265px;background:#12161d;border:1px solid #353e4e;border-radius:4px;touch-action:pan-x;user-select:none;display:block;">
+              <defs>
+                <pattern id="cdx-lg-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                  <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
+                </pattern>
+              </defs>
+              <rect width="${SVG_W}" height="${SVG_H}" fill="url(#cdx-lg-grid)"/>
 
-            <!-- Wires -->
-            ${state.wires
-              .map((w) => {
-                const src = state.nodes.find((n) => n.id === w.fromNode);
-                const dst = state.nodes.find((n) => n.id === w.toNode);
-                if (!src || !dst) return '';
-                const p1 = getPinPos(src, 'out', 0);
-                const p2 = getPinPos(dst, 'in', w.toPin);
-                const cx = Math.max(36, Math.abs(p2.x - p1.x) * 0.45);
-                const d = `M ${p1.x} ${p1.y} C ${p1.x + cx} ${p1.y}, ${p2.x - cx} ${p2.y}, ${p2.x} ${p2.y}`;
-                const high = valMap[src.id] === 1;
-                const isSel = state.selectedWireId === w.id;
-                const strokeCol = isSel ? '#f3d296' : high ? '#78b78c' : '#4a5568';
-                return `
-                  <g data-cb-wire="${w.id}" style="cursor:pointer;">
-                    <path d="${d}" fill="none" stroke="transparent" stroke-width="12"/>
-                    <path d="${d}" fill="none" stroke="${strokeCol}" stroke-width="${high || isSel ? 3 : 2.2}" stroke-dasharray="${state.pulseActive && high ? '8 5' : 'none'}"/>
-                  </g>
-                `;
-              })
-              .join('')}
-
-            <!-- Nodes -->
-            ${state.nodes
-              .map((n) => {
-                const arity = gateArity(n.type);
-                const vOut = valMap[n.id] || 0;
-                const isSel = state.selectedNodeId === n.id;
-                const isPendingSrc = state.pendingFromNode === n.id;
-                const ins = inValsMap[n.id] || [];
-
-                let stroke = '#525d70';
-                let fill = '#1e242e';
-                if (n.type === 'SWITCH') {
-                  stroke = vOut ? '#78b78c' : '#525d70';
-                  fill = vOut ? '#1f2d24' : '#1a1f28';
-                } else if (n.type === 'LED') {
-                  stroke = vOut ? '#d8a657' : '#525d70';
-                  fill = vOut ? '#332a1d' : '#1a1f28';
-                } else {
-                  stroke = vOut ? '#78b78c' : '#525d70';
-                }
-                if (isSel) stroke = '#f3d296';
-
-                const inPinsSvg = Array.from({ length: arity.ins }, (_, pIdx) => {
-                  const p = getPinPos(n, 'in', pIdx);
-                  const pv = ins[pIdx] || 0;
-                  const canConnect = state.pendingFromNode && state.pendingFromNode !== n.id;
+              <!-- Wires -->
+              ${state.wires
+                .map((w) => {
+                  const src = state.nodes.find((n) => n.id === w.fromNode);
+                  const dst = state.nodes.find((n) => n.id === w.toNode);
+                  if (!src || !dst) return '';
+                  const p1 = getPinPos(src, 'out', 0);
+                  const p2 = getPinPos(dst, 'in', w.toPin);
+                  const cx = Math.max(36, Math.abs(p2.x - p1.x) * 0.45);
+                  const d = `M ${p1.x} ${p1.y} C ${p1.x + cx} ${p1.y}, ${p2.x - cx} ${p2.y}, ${p2.x} ${p2.y}`;
+                  const high = valMap[src.id] === 1;
+                  const isSel = state.selectedWireId === w.id;
+                  const strokeCol = isSel ? '#f3d296' : high ? '#78b78c' : '#4a5568';
                   return `
-                    <circle cx="${p.x}" cy="${p.y}" r="${canConnect ? 7 : 5.5}"
-                      fill="${pv ? '#78b78c' : '#262d3a'}"
-                      stroke="${canConnect ? '#f3d296' : '#aeb8c7'}" stroke-width="1.8"
-                      data-pin-in="${n.id}:${pIdx}" style="cursor:crosshair;"/>
+                    <g data-cb-wire="${w.id}" data-wire-from="${w.fromNode}" data-wire-to="${w.toNode}" data-wire-pin="${w.toPin}" style="cursor:pointer;">
+                      <path class="cb-wire-hit" d="${d}" fill="none" stroke="transparent" stroke-width="18"/>
+                      <path class="cb-wire-path" d="${d}" fill="none" stroke="${strokeCol}" stroke-width="${high || isSel ? 3 : 2.2}" stroke-dasharray="${state.pulseActive && high ? '8 5' : 'none'}"/>
+                    </g>
                   `;
-                }).join('');
+                })
+                .join('')}
 
-                const outPinSvg =
-                  arity.outs > 0
-                    ? (() => {
-                        const p = getPinPos(n, 'out', 0);
-                        return `
-                          <circle cx="${p.x}" cy="${p.y}" r="${isPendingSrc ? 7.5 : 5.5}"
-                            fill="${vOut ? '#78b78c' : '#262d3a'}"
-                            stroke="${isPendingSrc ? '#ffffff' : '#d8a657'}" stroke-width="2"
-                            data-pin-out="${n.id}" style="cursor:crosshair;"/>
-                        `;
-                      })()
-                    : '';
+              <!-- Nodes -->
+              ${state.nodes
+                .map((n) => {
+                  const arity = gateArity(n.type);
+                  const vOut = valMap[n.id] || 0;
+                  const isSel = state.selectedNodeId === n.id;
+                  const isPendingSrc = state.pendingFromNode === n.id;
+                  const ins = inValsMap[n.id] || [];
 
-                return `
-                  <g data-cb-node="${n.id}" style="cursor:move;">
-                    <rect x="${n.x}" y="${n.y}" width="${arity.w}" height="${arity.h}" rx="5"
-                      fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.4 : 1.7}"/>
-                    <text x="${n.x + arity.w / 2}" y="${n.y + arity.h / 2 - 2}" fill="#f0f4f8"
-                      font-family="monospace" font-size="11.5" font-weight="700" text-anchor="middle">${Helpers.escapeHtml(n.type === 'SWITCH' ? `IN ${n.name}` : n.type === 'LED' ? `OUT ${n.name}` : n.type)}</text>
-                    <text x="${n.x + arity.w / 2}" y="${n.y + arity.h / 2 + 13}" fill="${vOut ? '#8de0a8' : '#9aa5b5'}"
-                      font-family="monospace" font-size="10" text-anchor="middle">${n.type === 'SWITCH' ? `VAL=${vOut} (tap)` : n.type === 'LED' ? `VAL=${vOut}` : `${Helpers.escapeHtml(n.name)} • Y=${vOut}`}</text>
-                    ${inPinsSvg}
-                    ${outPinSvg}
-                  </g>
-                `;
-              })
-              .join('')}
-          </svg>
+                  let stroke = '#525d70';
+                  let fill = '#1e242e';
+                  if (n.type === 'SWITCH') {
+                    stroke = vOut ? '#78b78c' : '#525d70';
+                    fill = vOut ? '#1f2d24' : '#1a1f28';
+                  } else if (n.type === 'LED') {
+                    stroke = vOut ? '#d8a657' : '#525d70';
+                    fill = vOut ? '#332a1d' : '#1a1f28';
+                  } else {
+                    stroke = vOut ? '#78b78c' : '#525d70';
+                  }
+                  if (isSel) stroke = '#f3d296';
+
+                  const inPinsSvg = Array.from({ length: arity.ins }, (_, pIdx) => {
+                    const p = getPinPos(n, 'in', pIdx);
+                    const pv = ins[pIdx] || 0;
+                    const canConnect = state.pendingFromNode && state.pendingFromNode !== n.id;
+                    return `
+                      <g data-pin-in="${n.id}:${pIdx}" style="cursor:crosshair;touch-action:none;">
+                        <circle cx="${p.x}" cy="${p.y}" r="15" fill="transparent"/>
+                        <circle cx="${p.x}" cy="${p.y}" r="${canConnect ? 7 : 5.5}"
+                          fill="${pv ? '#78b78c' : '#262d3a'}"
+                          stroke="${canConnect ? '#f3d296' : '#aeb8c7'}" stroke-width="1.8"/>
+                      </g>
+                    `;
+                  }).join('');
+
+                  const outPinSvg =
+                    arity.outs > 0
+                      ? (() => {
+                          const p = getPinPos(n, 'out', 0);
+                          return `
+                            <g data-pin-out="${n.id}" style="cursor:crosshair;touch-action:none;">
+                              <circle cx="${p.x}" cy="${p.y}" r="15" fill="transparent"/>
+                              <circle cx="${p.x}" cy="${p.y}" r="${isPendingSrc ? 7.5 : 5.5}"
+                                fill="${vOut ? '#78b78c' : '#262d3a'}"
+                                stroke="${isPendingSrc ? '#ffffff' : '#d8a657'}" stroke-width="2"/>
+                            </g>
+                          `;
+                        })()
+                      : '';
+
+                  return `
+                    <g data-cb-node="${n.id}" style="cursor:move;touch-action:none;">
+                      <rect x="${n.x}" y="${n.y}" width="${arity.w}" height="${arity.h}" rx="5"
+                        fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.4 : 1.7}"/>
+                      <text x="${n.x + arity.w / 2}" y="${n.y + arity.h / 2 - 2}" fill="#f0f4f8"
+                        font-family="monospace" font-size="11.5" font-weight="700" text-anchor="middle">${Helpers.escapeHtml(n.type === 'SWITCH' ? `IN ${n.name}` : n.type === 'LED' ? `OUT ${n.name}` : n.type)}</text>
+                      <text x="${n.x + arity.w / 2}" y="${n.y + arity.h / 2 + 13}" fill="${vOut ? '#8de0a8' : '#9aa5b5'}"
+                        font-family="monospace" font-size="10" text-anchor="middle">${n.type === 'SWITCH' ? `VAL=${vOut} (tap)` : n.type === 'LED' ? `VAL=${vOut}` : `${Helpers.escapeHtml(n.name)} • Y=${vOut}`}</text>
+                      ${inPinsSvg}
+                      ${outPinSvg}
+                    </g>
+                  `;
+                })
+                .join('')}
+            </svg>
+          </div>
 
           <div id="cb-status-banner" style="margin-top:6px;font-family:var(--font-mono);font-size:10.5px;color:${state.pendingFromNode ? '#8de0a8' : '#f3d296'};background:#161a21;padding:6px 8px;border:1px solid #303846;border-radius:3px;">
             ${Helpers.escapeHtml(state.builderStatus)}
@@ -492,7 +498,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
             ${
               activeSwitches.length === 0
                 ? '<div style="font-size:11px;color:#8d99aa;">Add at least one Input Switch and LED Output to compute a truth table.</div>'
-                : `<div style="max-height:180px;overflow-y:auto;">
+                : `<div class="cdx-table-scroll" style="max-height:180px;">
                     <table class="cdx-table">
                       <thead>
                         <tr>
@@ -534,24 +540,40 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
 
   function handleWindowPointerMove(e) {
     if (!svgDragState || !container.isConnected) return;
+    if (svgDragState.pointerId !== undefined && e.pointerId !== svgDragState.pointerId) return;
     const svg = hostEl.querySelector('#lg-builder-svg');
     if (!svg) return;
     const node = svgDragState.node;
     const pt = toSvgPoint(svg, e);
     const arity = gateArity(node.type);
-    const nx = Math.max(8, Math.min(SVG_W - arity.w - 8, pt.x - svgDragState.offX));
-    const ny = Math.max(8, Math.min(SVG_H - arity.h - 8, pt.y - svgDragState.offY));
+    const nx = Math.round(Math.max(8, Math.min(SVG_W - arity.w - 8, pt.x - svgDragState.offX)));
+    const ny = Math.round(Math.max(8, Math.min(SVG_H - arity.h - 8, pt.y - svgDragState.offY)));
     svgDragState.moved += Math.hypot(nx - node.x, ny - node.y);
-    node.x = Math.round(nx);
-    node.y = Math.round(ny);
-    if (svgDragState.moved > 2) renderBuilderView();
+    node.x = nx;
+    node.y = ny;
+
+    // Smooth zero-flicker GPU transform update during touch/mouse drag (keeps pointer capture intact!)
+    if (svgDragState.nodeEl) {
+      svgDragState.nodeEl.setAttribute('transform', `translate(${nx - svgDragState.origX}, ${ny - svgDragState.origY})`);
+    }
+    svg.querySelectorAll(`[data-wire-from="${node.id}"], [data-wire-to="${node.id}"]`).forEach((wg) => {
+      const src = state.nodes.find((item) => item.id === wg.dataset.wireFrom);
+      const dst = state.nodes.find((item) => item.id === wg.dataset.wireTo);
+      if (!src || !dst) return;
+      const p1 = getPinPos(src, 'out', 0);
+      const p2 = getPinPos(dst, 'in', parseInt(wg.dataset.wirePin || '0', 10));
+      const cx = Math.max(36, Math.abs(p2.x - p1.x) * 0.45);
+      const d = `M ${p1.x} ${p1.y} C ${p1.x + cx} ${p1.y}, ${p2.x - cx} ${p2.y}, ${p2.x} ${p2.y}`;
+      wg.querySelectorAll('path').forEach((pEl) => pEl.setAttribute('d', d));
+    });
   }
 
-  function handleWindowPointerUp() {
+  function handleWindowPointerUp(e) {
     if (!svgDragState) return;
+    if (svgDragState.pointerId !== undefined && e.pointerId !== svgDragState.pointerId) return;
     const { node, moved } = svgDragState;
     svgDragState = null;
-    if (moved < 4 && node.type === 'SWITCH') {
+    if (moved < 6 && node.type === 'SWITCH') {
       node.val = node.val ? 0 : 1;
       state.builderStatus = `Toggled Input ${node.name} = ${node.val}`;
       if (window.WorkstationAudio) window.WorkstationAudio.playClick();
@@ -561,6 +583,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
 
   window.addEventListener('pointermove', handleWindowPointerMove);
   window.addEventListener('pointerup', handleWindowPointerUp);
+  window.addEventListener('pointercancel', handleWindowPointerUp);
 
   hostEl.addEventListener('pointerdown', (e) => {
     const svg = e.target.closest ? e.target.closest('#lg-builder-svg') : null;
@@ -568,11 +591,12 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
 
     const outPin = e.target.closest('[data-pin-out]');
     if (outPin) {
+      e.preventDefault();
       e.stopPropagation();
       const fromId = outPin.dataset.pinOut;
       state.pendingFromNode = state.pendingFromNode === fromId ? null : fromId;
       state.builderStatus = state.pendingFromNode
-        ? `Wiring from ${fromId}: now click any Input pin (circle on left of a gate or LED).`
+        ? `Wiring from ${fromId}: now tap any Input pin (left circle on gate or LED).`
         : 'Wiring cancelled.';
       renderBuilderView();
       return;
@@ -580,6 +604,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
 
     const inPin = e.target.closest('[data-pin-in]');
     if (inPin) {
+      e.preventDefault();
       e.stopPropagation();
       const [toNode, toPinStr] = inPin.dataset.pinIn.split(':');
       const toPin = parseInt(toPinStr, 10);
@@ -600,10 +625,10 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
         if (existingWire) {
           state.selectedWireId = existingWire.id;
           state.selectedNodeId = null;
-          state.builderStatus = `Selected wire ${existingWire.fromNode} -> ${toNode}. Click Delete to remove.`;
+          state.builderStatus = `Selected wire ${existingWire.fromNode} -> ${toNode}. Tap Delete to remove.`;
           renderBuilderView();
         } else {
-          state.builderStatus = 'Click an Output pin (right amber circle) first, then click this Input pin.';
+          state.builderStatus = 'Tap an Output pin (right amber circle) first, then tap this Input pin.';
           const banner = hostEl.querySelector('#cb-status-banner');
           if (banner) banner.textContent = state.builderStatus;
         }
@@ -613,22 +638,33 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
 
     const wireEl = e.target.closest('[data-cb-wire]');
     if (wireEl) {
+      e.preventDefault();
       e.stopPropagation();
       state.selectedWireId = wireEl.dataset.cbWire;
       state.selectedNodeId = null;
-      state.builderStatus = 'Wire selected. Click Delete to remove this wire.';
+      state.builderStatus = 'Wire selected. Tap Delete to remove this wire.';
       renderBuilderView();
       return;
     }
 
     const nodeEl = e.target.closest('[data-cb-node]');
     if (nodeEl) {
+      e.preventDefault();
       e.stopPropagation();
       const nodeId = nodeEl.dataset.cbNode;
       const node = state.nodes.find((n) => n.id === nodeId);
       if (!node) return;
       const pt = toSvgPoint(svg, e);
-      svgDragState = { node, offX: pt.x - node.x, offY: pt.y - node.y, moved: 0 };
+      svgDragState = {
+        node,
+        nodeEl,
+        origX: node.x,
+        origY: node.y,
+        pointerId: e.pointerId,
+        offX: pt.x - node.x,
+        offY: pt.y - node.y,
+        moved: 0
+      };
       state.selectedNodeId = node.id;
       state.selectedWireId = null;
     } else {
@@ -753,20 +789,22 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
           &nbsp;|&nbsp; Y = <strong style="color:${out ? '#8de0a8' : '#d88986'}">${out} (${out ? 'HIGH' : 'LOW'})</strong>
         </div>
         <p style="font-size:12px;color:var(--os-text-muted);margin-bottom:8px;">${Helpers.escapeHtml(def.description)}</p>
-        <table class="cdx-table" style="margin-bottom:8px;">
-          <thead>
-            <tr><th>A</th>${isSingle ? '' : '<th>B</th>'}<th>Output Y</th></tr>
-          </thead>
-          <tbody>
-            ${rows
-              .map((r) => {
-                const rOut = isSingle ? def.evaluate(r[0]) : def.evaluate(r[0], r[1]);
-                const active = isSingle ? r[0] === state.inA : r[0] === state.inA && r[1] === state.inB;
-                return `<tr class="${active ? 'active-row' : ''}"><td>${r[0]}</td>${isSingle ? '' : `<td>${r[1]}</td>`}<td>${rOut}</td></tr>`;
-              })
-              .join('')}
-          </tbody>
-        </table>
+        <div class="cdx-table-scroll" style="margin-bottom:8px;">
+          <table class="cdx-table">
+            <thead>
+              <tr><th>A</th>${isSingle ? '' : '<th>B</th>'}<th>Output Y</th></tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map((r) => {
+                  const rOut = isSingle ? def.evaluate(r[0]) : def.evaluate(r[0], r[1]);
+                  const active = isSingle ? r[0] === state.inA : r[0] === state.inA && r[1] === state.inB;
+                  return `<tr class="${active ? 'active-row' : ''}"><td>${r[0]}</td>${isSingle ? '' : `<td>${r[1]}</td>`}<td>${rOut}</td></tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
         <div style="font-size:11px;color:#aeb8c7;background:#171b22;padding:7px;border:1px solid #303846;border-radius:3px;">
           <strong>CMOS Structure:</strong> ${Helpers.escapeHtml(def.cmosTheory)}
         </div>
@@ -817,7 +855,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
           </div>
           ${
             typeof spec.schematicSvg === 'function'
-              ? `<div style="margin-top:10px;background:#141820;border:1px solid #303846;border-radius:3px;padding:4px;">${spec.schematicSvg(state.circuitInputs, outs)}</div>`
+              ? `<div class="cdx-svg-scroll-wrap" style="margin-top:10px;background:#141820;border:1px solid #303846;border-radius:3px;padding:4px;">${spec.schematicSvg(state.circuitInputs, outs)}</div>`
               : ''
           }
         </div>
@@ -839,7 +877,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
               .join('')}
           </div>
           <p style="font-size:12px;color:var(--os-text-muted);margin-bottom:10px;">${Helpers.escapeHtml(spec.description)}</p>
-          <div style="max-height:210px;overflow-y:auto;">
+          <div class="cdx-table-scroll" style="max-height:210px;">
             <table class="cdx-table">
               <thead><tr>${spec.truthTableHeaders.map((h) => `<th>${Helpers.escapeHtml(h)}</th>`).join('')}</tr></thead>
               <tbody>
@@ -1020,6 +1058,7 @@ window.mountLogicGateLab = function mountLogicGateLab(container, { sceneControll
   return () => {
     window.removeEventListener('pointermove', handleWindowPointerMove);
     window.removeEventListener('pointerup', handleWindowPointerUp);
+    window.removeEventListener('pointercancel', handleWindowPointerUp);
     if (sceneController) sceneController.unregisterSubSceneCanvas('logic-gates');
   };
 };
