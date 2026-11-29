@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CPU DETECTIVE X — CDX OS Workstation</title>
+  <meta name="description" content="CPU DETECTIVE X: An immersive 3D interactive Computer System Architecture workstation running CDX OS — featuring Logic Gate Lab, 8085 Simulator, ALU Playground, CPU Builder and Memory Hierarchy Lab.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+
+  <!-- ====================================================================
+       STYLESHEETS
+       ==================================================================== -->
+  <link rel="stylesheet" href="css/global.css?v=5">
+  <link rel="stylesheet" href="css/desktop.css?v=5">
+  <link rel="stylesheet" href="css/applications.css?v=6">
+  <link rel="stylesheet" href="css/animations.css?v=5">
+
+  <!-- ====================================================================
+       CDN LIBRARIES  (Three.js r128 + CSS3DRenderer + GSAP 3.12.5)
+       All loaded synchronously in head so sub-modules can reference THREE immediately.
+       ==================================================================== -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS3DRenderer.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+</head>
+
+<body>
+  <!-- ==================================================================
+       BOOT SCREEN — Pure black, always shown on fresh page load.
+       Never persisted in localStorage / sessionStorage.
+       ================================================================== -->
+  <div id="boot-screen" role="main" aria-label="CPU DETECTIVE X start experience">
+    <div class="boot-terminal-box">
+      <p class="boot-kicker">CPU DETECTIVE X // COMPUTER SYSTEM ARCHITECTURE</p>
+      <p class="boot-prompt-sub">AN INTERACTIVE DIGITAL EXPERIENCE</p>
+      <p class="boot-prompt-line">
+        Click start to begin <span class="boot-cursor" aria-hidden="true">_</span>
+      </p>
+
+      <div class="boot-loader-wrap">
+        <div class="boot-loader-track">
+          <div class="boot-loader-fill" id="boot-loader-fill"></div>
+        </div>
+        <div class="boot-status-line" id="boot-status-line">READY</div>
+      </div>
+
+      <button type="button" class="boot-start-btn" id="btn-start-system" data-cta="CLICK START TO BEGIN" aria-label="CLICK START TO BEGIN">
+        START
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       WORKSTATION VIEWPORT — 3D Desk + CSS3D OS Screen Layers
+       ================================================================== -->
+  <div id="workstation-viewport">
+    <!-- Layer 1: Three.js WebGLRenderer canvas (z-index: 1) -->
+    <div id="webgl-stage"></div>
+    <!-- Layer 2: Three.js CSS3DRenderer synced to monitor plane (z-index: 2) -->
+    <div id="css3d-stage"></div>
+  </div>
+
+  <!-- ==================================================================
+       CDX OS SCREEN ELEMENT — Positioned inside CSS3DObject by ScreenIntegration.
+       Actual HTML OS rendered here; pointer-events auto when monitor is focused.
+       ================================================================== -->
+  <div id="cdx-os-screen" role="application" aria-label="CDX OS Computer Screen">
+    <!-- CRT scanline visual layer (purely decorative) -->
+    <div class="crt-scanline-layer" aria-hidden="true"></div>
+
+    <!-- Monitor Click-to-Focus Shield (shown in Desk View, hidden inside OS) -->
+    <div id="monitor-focus-shield" aria-label="Click to enter CDX OS">
+      <div class="monitor-shield-pill">▶ CLICK MONITOR TO ENTER CDX OS</div>
+    </div>
+
+    <!-- Hidden legacy topbar container (Win95 desktop occupies full monitor frame) -->
+    <header id="cdx-os-topbar" style="display:none;" aria-hidden="true">
+      <div class="os-topbar-brand">
+        <span>CDX OS — CPU DETECTIVE X</span>
+      </div>
+    </header>
+
+    <!-- CDX OS Desktop Surface -->
+    <main id="cdx-os-desktop" role="region" aria-label="CDX OS Desktop">
+      <!-- Desktop Icons Grid (9 app icons — populated by operating-system.js) -->
+      <div id="cdx-desktop-icons" role="list" aria-label="Desktop applications"></div>
+
+      <!-- Classic Default Showcase Window (always visible inside CRT like IMG_2016 00:11-00:15) -->
+      <section class="os-welcome-window" id="cdx-welcome-window" aria-label="CPU DETECTIVE X Showcase">
+        <header class="win95-titlebar">
+          <span class="win95-title-text">CPU DETECTIVE X — System Showcase</span>
+          <div class="win95-win-controls">
+            <button type="button" class="win95-ctl-btn" id="btn-welcome-min" title="Minimize">_</button>
+            <button type="button" class="win95-ctl-btn" id="btn-welcome-max" title="Restore">□</button>
+            <button type="button" class="win95-ctl-btn" id="btn-welcome-close" title="Hide">×</button>
+          </div>
+        </header>
+        <div class="win95-welcome-body">
+          <div class="welcome-emblem-box">
+            <h1 class="welcome-main-title">CPU DETECTIVE X</h1>
+            <p class="welcome-main-sub">Computer System Architecture</p>
+            <nav class="welcome-links-bar" aria-label="Quick launch modules">
+              <button type="button" class="welcome-link" data-welcome-app="about">ABOUT</button>
+              <button type="button" class="welcome-link" data-welcome-app="project">PROJECT</button>
+              <button type="button" class="welcome-link" data-welcome-app="cpu-arch">CPU LAB</button>
+              <button type="button" class="welcome-link" data-welcome-app="logic-gates">LOGIC GATES</button>
+              <button type="button" class="welcome-link" data-welcome-app="cpu-8085">8085</button>
+              <button type="button" class="welcome-link" data-welcome-app="memory-lab">MEMORY</button>
+              <button type="button" class="welcome-link" data-welcome-app="alu-lab">ALU</button>
+              <button type="button" class="welcome-link" data-welcome-app="cpu-builder">BUILDER</button>
+              <button type="button" class="welcome-link" data-welcome-app="contact">CONTACT</button>
+            </nav>
+          </div>
+        </div>
+      </section>
+
+      <!-- Window Layer (draggable OS windows injected here) -->
+      <div id="cdx-window-layer" aria-label="Application windows" role="region"></div>
+    </main>
+
+    <!-- CDX OS Taskbar -->
+    <nav id="cdx-taskbar" aria-label="CDX OS Taskbar">
+      <button type="button" id="btn-os-start" aria-haspopup="menu" aria-expanded="false">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="3" width="9" height="8" fill="#d43f3a"/>
+          <rect x="13" y="3" width="9" height="8" fill="#46a049"/>
+          <rect x="2" y="13" width="9" height="8" fill="#2e74c8"/>
+          <rect x="13" y="13" width="9" height="8" fill="#e2a829"/>
+        </svg>
+        Start
+      </button>
+
+      <!-- Active window taskbar tabs (injected by WindowManager) -->
+      <div class="taskbar-tabs" id="cdx-taskbar-tabs" role="list" aria-label="Open windows"></div>
+
+      <!-- System Tray -->
+      <div class="taskbar-tray" aria-label="System tray">
+        <span class="tray-status-dot status-dot-live" aria-hidden="true"></span>
+        <input type="range" id="tray-volume-slider" class="tray-vol-slider" min="0" max="100" value="78" title="Master Volume" aria-label="OS volume" />
+        <button type="button" class="tray-btn" id="btn-tray-mute" aria-label="Toggle sound">SND</button>
+        <span class="tray-clock-sep" aria-hidden="true"></span>
+        <span id="cdx-os-clock" aria-live="off">--:--:--</span>
+      </div>
+    </nav>
+
+    <!-- Start Menu (toggled by #btn-os-start) -->
+    <nav id="cdx-start-menu" role="menu" aria-label="CDX OS Start Menu"></nav>
+
+    <!-- OS Toast notification -->
+    <div id="cdx-os-toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- ==================================================================
+       WebGL Unavailable Fallback Notice
+       ================================================================== -->
+  <div id="webgl-fallback-notice" aria-live="assertive">
+    ⚠ WebGL unavailable — running in 2D Flat Mode. CDX OS remains fully interactive.
+  </div>
+
+  <!-- ==================================================================
+       ROOM HUD — Floats over the 3D scene at top of screen.
+       Hidden during boot; fades in after START.
+       ================================================================== -->
+  <nav id="room-hud" aria-label="Workstation navigation controls">
+    <div class="hud-group">
+      <button type="button" class="hud-btn primary" id="btn-hud-focus" aria-label="Toggle monitor focus">
+        Enter Monitor
+      </button>
+      <button type="button" class="hud-btn" id="btn-hud-app-back" style="display:none;" aria-label="Zoom back to CDX OS Desktop">
+        ← Back to OS
+      </button>
+      <button type="button" class="hud-btn hud-hide-mobile" id="btn-hud-flat" aria-label="Toggle flat OS mode">
+        Fullscreen OS
+      </button>
+    </div>
+
+    <div class="hud-group">
+      <span class="hud-chip hud-hide-mobile" id="hud-fps">60 FPS</span>
+      <div class="hud-vol-box hud-hide-mobile" title="Master Audio Volume">
+        <span id="hud-vol-label">Vol 78%</span>
+        <input type="range" id="hud-volume-slider" class="hud-vol-slider" min="0" max="100" value="78" aria-label="Master sound volume" />
+      </div>
+      <button type="button" class="hud-btn" id="btn-hud-mute" aria-label="Toggle sound">Sound: On</button>
+      <button type="button" class="hud-btn hud-hide-mobile" id="btn-hud-quality" aria-label="Cycle quality">3D: High</button>
+    </div>
+  </nav>
+
+  <!-- Contextual hint bar at bottom center -->
+  <div id="hud-hint-bar" aria-live="polite" aria-label="Navigation hint"></div>
+
+  <!-- ==================================================================
+       PRESERVED CSA SIMULATION LIBRARIES (order matters)
+       Core data models are loaded first so 3D lab controllers & app modules
+       find their dependencies already on window when they instantiate.
+       ==================================================================
+       Utilities & Storage -->
+  <script src="js/utils/helpers.js?v=5"></script>
+  <script src="js/utils/storage.js?v=5"></script>
+
+  <!-- CPU / Assembly Engine -->
+  <script src="js/cpu/instructionData.js?v=5"></script>
+  <script src="js/cpu/parser.js?v=5"></script>
+  <script src="js/cpu/engine.js?v=5"></script>
+  <script src="js/cpu/samples.js?v=5"></script>
+  <script src="js/cpu/analysis.js?v=5"></script>
+  <script src="js/cpu/reference.js?v=5"></script>
+
+  <!-- Logic, Circuits & Circuit Builder -->
+  <script src="js/logic/gates.js?v=5"></script>
+  <script src="js/logic/circuits.js?v=5"></script>
+  <script src="js/logic/circuitBuilder.js?v=5"></script>
+
+  <!-- ALU, Cache, Datapath Pure Logic Engines -->
+  <script src="js/alu/alu.js?v=5"></script>
+  <script src="js/memory/cacheSimulator.js?v=5"></script>
+  <script src="js/architecture/datapath.js?v=5"></script>
+
+  <!-- CSA Materials (shared palette & geometry helpers used by 3D labs) -->
+  <script src="js/core/materials.js?v=5"></script>
+
+  <!-- 3D Hardware Lab Controllers (self-instantiate, depend on CSAMaterials & THREE) -->
+  <script src="js/3d/logicGates3D.js?v=5"></script>
+  <script src="js/3d/circuitSynthesis3D.js?v=5"></script>
+  <script src="js/3d/aluLab3D.js?v=5"></script>
+  <script src="js/3d/memoryLab3D.js?v=5"></script>
+  <script src="js/3d/datapathLab3D.js?v=5"></script>
+  <script src="js/3d/processor8085_3d.js?v=5"></script>
+  <script src="js/3d/cpuBuilder3D.js?v=5"></script>
+  <script src="js/modules/cpuExplorer3D.js?v=5"></script>
+
+  <!-- ==================================================================
+       NEW CDX WORKSTATION OS MODULES (loaded after all simulation libs)
+       ================================================================== -->
+  <script src="js/audio.js?v=5"></script>
+  <script src="js/lighting.js?v=5"></script>
+  <script src="js/computer-model.js?v=5"></script>
+  <script src="js/camera.js?v=5"></script>
+  <script src="js/screen-integration.js?v=5"></script>
+  <script src="js/scene.js?v=5"></script>
+  <script src="js/window-manager.js?v=5"></script>
+  <script src="js/operating-system.js?v=5"></script>
+
+  <!-- CDX OS Application Modules -->
+  <script src="js/logic-gates.js?v=5"></script>
+  <script src="js/cpu-simulator.js?v=5"></script>
+  <script src="js/8085.js?v=5"></script>
+  <script src="js/memory-lab.js?v=5"></script>
+  <script src="js/alu.js?v=5"></script>
+  <script src="js/cpu-builder.js?v=5"></script>
+  <script src="js/applications.js?v=6"></script>
+
+  <!-- Bootstrap — always last -->
+  <script src="js/main.js?v=5"></script>
+</body>
+</html>

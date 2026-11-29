@@ -1,0 +1,473 @@
+/* ==========================================================================
+   CDX OS — Inside-Window Application UIs (Clean Engineering Monochrome)
+   ========================================================================== */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--os-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #353e4e;
+  padding-bottom: 10px;
+}
+
+.app-header h2 {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  color: #f3f5f8;
+}
+
+.app-header p {
+  font-size: 12px;
+  color: var(--os-text-muted);
+  margin-top: 2px;
+}
+
+.app-card {
+  background: #232934;
+  border: 1px solid #384152;
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+
+.app-card h3 {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #d8a657;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.app-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.app-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.app-split-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+/* Interactive 3D Hardware Canvas Stage inside OS Windows */
+.cdx-sub3d-stage {
+  position: relative;
+  width: 100%;
+  height: 290px;
+  background: #141820;
+  border: 1px solid #3e4758;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.cdx-sub3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.cdx-sub3d-canvas:active {
+  cursor: grabbing;
+}
+
+.cdx-sub3d-overlay {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  gap: 8px;
+}
+
+.cdx-sub3d-badge {
+  background: rgba(16, 19, 24, 0.85);
+  border: 1px solid #444f62;
+  color: #d6dde8;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 3px;
+}
+
+/* Buttons & Inputs inside OS Apps */
+.cdx-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cdx-btn {
+  background: #2b3341;
+  border: 1px solid #4b566b;
+  color: #ebeff5;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.cdx-btn:hover {
+  background: #364052;
+  border-color: #6a7994;
+}
+
+.cdx-btn.active,
+.cdx-btn.primary {
+  background: #3a3327;
+  border-color: #d8a657;
+  color: #f6dcb0;
+}
+
+.cdx-btn.ok {
+  border-color: #63a077;
+  color: #b7e2c5;
+}
+
+.cdx-btn.danger {
+  border-color: #a95a58;
+  color: #f0bebc;
+}
+
+.cdx-input,
+.cdx-select,
+.cdx-textarea {
+  width: 100%;
+  background: #161a21;
+  border: 1px solid #3d4657;
+  color: #eef2f7;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 7px 9px;
+  border-radius: 3px;
+}
+
+.cdx-input:focus,
+.cdx-select:focus,
+.cdx-textarea:focus {
+  outline: none;
+  border-color: #d8a657;
+}
+
+.cdx-textarea {
+  min-height: 150px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+/* Team Cards & Tech Chips */
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.team-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.team-card {
+  background: #1a1f27;
+  border: 1px solid #353f50;
+  border-left: 2px solid #d8a657;
+  border-radius: 3px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.team-card:hover {
+  background: #1f252f;
+  border-color: #50607a;
+  border-left-color: #f3cf92;
+}
+
+.team-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.team-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(216, 166, 87, 0.72);
+}
+
+.team-num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #d8a657;
+}
+
+.team-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f3f6fa;
+  letter-spacing: 0.01em;
+}
+
+.team-roll {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid #2b3342;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.team-roll-label {
+  color: var(--os-text-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.team-roll-val {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #dbe3ef;
+  letter-spacing: 0.04em;
+}
+
+.team-card.team-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.team-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .app-grid-2,
+  .app-grid-3,
+  .app-split-lab,
+  .team-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .team-card.team-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
+.tech-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tech-pill {
+  background: #191d25;
+  border: 1px solid #414b5f;
+  color: #d9e0ea;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 3px;
+}
+
+/* Truth Tables, Registers & Telemetry */
+.cdx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.cdx-table th,
+.cdx-table td {
+  border: 1px solid #343d4d;
+  padding: 5px 8px;
+  text-align: center;
+}
+
+.cdx-table th {
+  background: #1b2029;
+  color: #d8a657;
+}
+
+.cdx-table tr.active-row {
+  background: rgba(216, 166, 87, 0.18);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.reg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 6px;
+}
+
+.reg-cell {
+  background: #171b23;
+  border: 1px solid #364050;
+  border-radius: 3px;
+  padding: 6px 8px;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.reg-cell .reg-k {
+  display: block;
+  font-size: 10px;
+  color: var(--os-text-muted);
+}
+
+.reg-cell .reg-v {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #eef2f7;
+}
+
+.reg-cell.changed {
+  border-color: #d8a657;
+  background: rgba(216, 166, 87, 0.12);
+}
+
+.flag-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.flag-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 4px 8px;
+  background: #171b23;
+  border: 1px solid #374050;
+  color: #929eae;
+  border-radius: 3px;
+}
+
+.flag-chip.set {
+  border-color: #78b78c;
+  background: rgba(120, 183, 140, 0.16);
+  color: #d1f0da;
+  font-weight: 700;
+}
+
+/* 8-Bit Bit Switch Bank (ALU Playground) */
+.bit-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.bit-btn {
+  flex: 1;
+  min-width: 28px;
+  padding: 6px 2px;
+  background: #161a21;
+  border: 1px solid #3b4455;
+  color: #9ba6b7;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-radius: 2px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.bit-btn.on {
+  background: #2f3b31;
+  border-color: #78b78c;
+  color: #e2f7e8;
+  font-weight: 700;
+}
+
+/* Memory View & List Items */
+.mem-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.mem-cell {
+  background: #171b22;
+  border: 1px solid #303846;
+  padding: 4px 3px;
+  text-align: center;
+  border-radius: 2px;
+}
+
+.mem-cell .mem-addr {
+  display: block;
+  font-size: 9px;
+  color: #7d899a;
+}
+
+.mem-cell.nonzero {
+  border-color: #62728d;
+  color: #f3d296;
+}
+
+.comp-pill-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.comp-pill-btn {
+  text-align: left;
+  padding: 6px 8px;
+  background: #1b2029;
+  border: 1px solid #384152;
+  color: #dce2ec;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.comp-pill-btn:hover,
+.comp-pill-btn.active {
+  border-color: #d8a657;
+  background: #2e2c26;
+  color: #ffffff;
+}

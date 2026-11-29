@@ -1,0 +1,783 @@
+/* ==========================================================================
+   CDX OS — CPU DETECTIVE X OPERATING SYSTEM SHELL (Inside 3D CRT Monitor)
+   Target Native Viewport: 1120 x 840 px (Clean Retro-Modern Dark Charcoal)
+   ========================================================================== */
+
+#cdx-os-screen {
+  width: 1120px;
+  height: 840px;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--os-wallpaper);
+  color: var(--os-text);
+  font-family: var(--font-ui);
+  border: 2px solid #0e1014;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0.35s ease, filter 0.35s ease;
+}
+
+#cdx-os-screen.powered-off {
+  background-color: #060708;
+  filter: brightness(0.08);
+  pointer-events: none;
+}
+
+/* Focus Shield sits over the screen in wide Desk View so clicking the monitor zooms cleanly */
+#monitor-focus-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  background: rgba(10, 12, 16, 0.14);
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 52px;
+  opacity: 0;
+  transition: opacity 0.22s ease, background 0.22s ease;
+}
+
+#monitor-focus-shield.active {
+  pointer-events: auto;
+}
+
+#monitor-focus-shield:not(.active) {
+  pointer-events: none;
+  display: none;
+}
+
+#monitor-focus-shield:hover {
+  opacity: 1;
+  background: rgba(14, 17, 22, 0.28);
+}
+
+.monitor-shield-pill {
+  background: rgba(15, 18, 24, 0.92);
+  border: 1px solid #d8a657;
+  color: #f3d296;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  padding: 12px 24px;
+  border-radius: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+/* Subtle CRT scanline & inner bevel reflection */
+.crt-scanline-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.015) 0px,
+    rgba(255, 255, 255, 0.015) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.55);
+}
+
+/* Top OS Menu Strip / Subtle Status Header */
+#cdx-os-topbar {
+  height: 30px;
+  flex-shrink: 0;
+  background: #14171d;
+  border-bottom: 1px solid #2e3440;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #a4afbf;
+  z-index: 100;
+}
+
+.os-topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e6ebf2;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.os-topbar-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Desktop Surface (Classic Windows 95 Teal matching IMG_2016.mp4 00:11-00:15) */
+#cdx-os-desktop {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background-color: #248283;
+  background-image:
+    radial-gradient(circle at 56% 44%, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0) 68%);
+}
+
+/* Single left-edge column of desktop icons matching reference */
+#cdx-desktop-icons {
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(9, 82px);
+  grid-auto-columns: 112px;
+  gap: 2px 8px;
+  z-index: 10;
+}
+
+.os-desktop-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 5px 4px;
+  border-radius: 0;
+  border: 1px dotted transparent;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: center;
+  gap: 4px;
+  transition: background-color 0.12s ease;
+}
+
+.os-desktop-icon:hover {
+  background: rgba(10, 36, 106, 0.28);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.os-desktop-icon.selected {
+  background: rgba(10, 36, 106, 0.65);
+  border-color: #ffffff;
+}
+
+.os-icon-glyph {
+  width: 34px;
+  height: 34px;
+  border-radius: 2px;
+  background: #e6eaef;
+  border-top: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  border-right: 2px solid #6b7280;
+  border-bottom: 2px solid #6b7280;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0a246a;
+}
+
+.os-icon-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: #ffffff;
+  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.92);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* ==========================================================================
+   DEFAULT CENTER SHOWCASE WINDOW (Visible inside CRT on boot matching 00:11-00:15)
+   ========================================================================== */
+.os-welcome-window {
+  position: absolute;
+  left: 156px;
+  top: 44px;
+  right: 54px;
+  bottom: 54px;
+  background: #c6c8ca;
+  border-top: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  border-right: 2px solid #3c3f43;
+  border-bottom: 2px solid #3c3f43;
+  box-shadow: 3px 4px 18px rgba(0, 0, 0, 0.38);
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  z-index: 20;
+}
+
+.os-welcome-window.hidden-welcome {
+  display: none;
+}
+
+.win95-titlebar {
+  height: 26px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, #0a246a 0%, #2d62b2 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px 0 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.win95-win-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.win95-ctl-btn {
+  width: 19px;
+  height: 17px;
+  background: #c6c8ca;
+  border-top: 1.5px solid #ffffff;
+  border-left: 1.5px solid #ffffff;
+  border-right: 1.5px solid #424549;
+  border-bottom: 1.5px solid #424549;
+  color: #111418;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.win95-ctl-btn:active {
+  border-top: 1.5px solid #424549;
+  border-left: 1.5px solid #424549;
+  border-right: 1.5px solid #ffffff;
+  border-bottom: 1.5px solid #ffffff;
+}
+
+.win95-welcome-body {
+  flex: 1;
+  margin-top: 3px;
+  background: #f5f5f3;
+  border-top: 2px solid #595d62;
+  border-left: 2px solid #595d62;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 34px;
+}
+
+.welcome-emblem-box {
+  text-align: center;
+  max-width: 720px;
+}
+
+.welcome-main-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 46px;
+  font-weight: 700;
+  color: #16181c;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+}
+
+.welcome-main-sub {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 20px;
+  color: #2e333c;
+  margin-top: 8px;
+}
+
+.welcome-links-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 26px;
+}
+
+.welcome-link {
+  background: transparent;
+  border: none;
+  padding: 2px 3px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #0d3a96;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.welcome-link:hover {
+  color: #8f1d24;
+  background: rgba(13, 58, 150, 0.08);
+}
+
+/* ==========================================================================
+   WINDOW MANAGER LAYER & OS WINDOWS
+   ========================================================================== */
+#cdx-window-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.os-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: #c6c8ca;
+  border-top: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  border-right: 2px solid #3c3f43;
+  border-bottom: 2px solid #3c3f43;
+  padding: 3px;
+  border-radius: 0;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56);
+  pointer-events: auto;
+  overflow: hidden;
+  min-width: 420px;
+  min-height: 280px;
+}
+
+.os-window.active {
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+}
+
+.os-window.maximized {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0;
+}
+
+.os-titlebar {
+  height: 28px;
+  flex-shrink: 0;
+  background: #7f848c;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px 0 8px;
+  cursor: move;
+}
+
+.os-window.active .os-titlebar {
+  background: linear-gradient(90deg, #0a246a 0%, #2d62b2 100%);
+}
+
+.os-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.os-title-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 5px;
+  background: #e6eaef;
+  border: 1px solid #3c3f43;
+  color: #0a246a;
+  font-weight: 700;
+  border-radius: 0;
+}
+
+.os-title-text {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.os-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.os-win-btn {
+  width: 19px;
+  height: 17px;
+  background: #c6c8ca;
+  border-top: 1.5px solid #ffffff;
+  border-left: 1.5px solid #ffffff;
+  border-right: 1.5px solid #424549;
+  border-bottom: 1.5px solid #424549;
+  color: #111418;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  border-radius: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.os-win-btn:hover {
+  background: #d8dade;
+}
+
+.os-win-btn.close:hover {
+  background: #b93838;
+  color: #ffffff;
+}
+
+.os-window-body {
+  flex: 1;
+  margin-top: 3px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #1b2029;
+  border-top: 2px solid #595d62;
+  border-left: 2px solid #595d62;
+  border-right: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+  padding: 16px;
+  user-select: text;
+}
+
+.os-window-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.os-window-body::-webkit-scrollbar-track {
+  background: #171b22;
+}
+
+.os-window-body::-webkit-scrollbar-thumb {
+  background: #3e4758;
+  border-radius: 4px;
+}
+
+/* ==========================================================================
+   TASKBAR & START MENU (Classic Windows 95 Silver Chrome matching IMG_2016)
+   ========================================================================== */
+#cdx-taskbar {
+  height: 36px;
+  flex-shrink: 0;
+  background: #c6c8ca;
+  border-top: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  gap: 6px;
+  z-index: 200;
+  position: relative;
+}
+
+#btn-os-start {
+  height: 26px;
+  padding: 0 10px;
+  background: #c6c8ca;
+  border-top: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  border-right: 2px solid #424549;
+  border-bottom: 2px solid #424549;
+  color: #111418;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border-radius: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#btn-os-start:hover,
+#btn-os-start.open {
+  background: #d2d4d7;
+}
+
+#btn-os-start.open {
+  border-top: 2px solid #424549;
+  border-left: 2px solid #424549;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+}
+
+.taskbar-tabs {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.taskbar-tab {
+  height: 25px;
+  max-width: 170px;
+  padding: 0 10px;
+  background: #c6c8ca;
+  border-top: 1.5px solid #ffffff;
+  border-left: 1.5px solid #ffffff;
+  border-right: 1.5px solid #424549;
+  border-bottom: 1.5px solid #424549;
+  color: #111418;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.taskbar-tab.active {
+  background: #dedfe2;
+  border-top: 1.5px solid #424549;
+  border-left: 1.5px solid #424549;
+  border-right: 1.5px solid #ffffff;
+  border-bottom: 1.5px solid #ffffff;
+}
+
+.taskbar-tab.minimized {
+  opacity: 0.72;
+}
+
+.taskbar-tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  height: 26px;
+  background: #bebfc2;
+  border-top: 1.5px solid #595d62;
+  border-left: 1.5px solid #595d62;
+  border-right: 1.5px solid #ffffff;
+  border-bottom: 1.5px solid #ffffff;
+  border-radius: 0;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  color: #111418;
+  flex-shrink: 0;
+}
+
+.tray-clock-sep {
+  width: 1px;
+  height: 14px;
+  background: #7c8086;
+}
+
+.tray-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2f8a48;
+  display: inline-block;
+}
+
+.tray-btn {
+  background: #c6c8ca;
+  border-top: 1px solid #ffffff;
+  border-left: 1px solid #ffffff;
+  border-right: 1px solid #424549;
+  border-bottom: 1px solid #424549;
+  color: #111418;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.tray-btn:hover {
+  background: #d6d8db;
+}
+
+/* Start Menu Popup */
+#cdx-start-menu {
+  position: absolute;
+  bottom: 36px;
+  left: 4px;
+  width: 288px;
+  background: #c6c8ca;
+  border-top: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  border-right: 2px solid #3c3f43;
+  border-bottom: 2px solid #3c3f43;
+  border-radius: 0;
+  box-shadow: 4px -6px 24px rgba(0, 0, 0, 0.48);
+  z-index: 300;
+  display: none;
+  overflow: hidden;
+}
+
+#cdx-start-menu.open {
+  display: flex;
+  flex-direction: column;
+}
+
+.start-menu-banner {
+  background: linear-gradient(90deg, #0a246a 0%, #2d62b2 100%);
+  border-bottom: 1px solid #353e4e;
+  padding: 9px 12px;
+  font-family: var(--font-ui);
+}
+
+.start-menu-banner strong {
+  display: block;
+  font-size: 12px;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+}
+
+.start-menu-banner span {
+  font-size: 10px;
+  color: #d6e2ff;
+}
+
+.start-menu-list {
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.start-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: #111418;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.start-menu-item:hover {
+  background: #0a246a;
+  color: #ffffff;
+}
+
+.start-menu-divider {
+  height: 1px;
+  background: #7c8086;
+  margin: 4px 6px;
+}
+
+.start-menu-actions {
+  padding: 6px 8px;
+  background: #b8babd;
+  border-top: 1px solid #ffffff;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.start-action-btn {
+  flex: 1;
+  padding: 5px 8px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  background: #c6c8ca;
+  border-top: 1.5px solid #ffffff;
+  border-left: 1.5px solid #ffffff;
+  border-right: 1.5px solid #424549;
+  border-bottom: 1.5px solid #424549;
+  color: #111418;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.start-action-btn:hover {
+  background: #0a246a;
+  color: #ffffff;
+}
+
+.start-action-btn.danger:hover {
+  background: #8f2424;
+  color: #ffffff;
+}
+
+/* OS Toast Feedback */
+#cdx-os-toast {
+  position: absolute;
+  bottom: 50px;
+  right: 16px;
+  z-index: 400;
+  background: rgba(20, 24, 31, 0.96);
+  border: 1px solid #d8a657;
+  color: #f3e4c8;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 8px 14px;
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#cdx-os-toast.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Mobile / Flat Mode Responsiveness */
+@media (max-width: 680px) {
+  #cdx-desktop-icons {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-columns: unset;
+    right: 10px;
+  }
+
+  .os-welcome-window {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 44px;
+  }
+
+  .welcome-main-title {
+    font-size: 24px;
+  }
+
+  .welcome-main-sub {
+    font-size: 13px;
+  }
+
+  .os-window {
+    min-width: 0;
+    left: 6px !important;
+    width: calc(100% - 12px) !important;
+  }
+}

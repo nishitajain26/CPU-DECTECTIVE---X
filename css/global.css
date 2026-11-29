@@ -1,0 +1,364 @@
+/* ==========================================================================
+   CPU DETECTIVE X — Global Base, Black Boot Screen & Workstation HUD
+   Visual Aesthetic: Late-90s / Modern Monochrome Studio (Henry Heffernan inspired)
+   ========================================================================== */
+
+:root {
+  --studio-bg: #1c1f24;
+  --boot-bg: #000000;
+  --os-wallpaper: #181c22;
+  --os-surface: #222730;
+  --os-surface-alt: #282e39;
+  --os-surface-elevated: #2e3542;
+  --os-border: #3b4454;
+  --os-border-light: #4f5a6e;
+  --os-text: #ebeef3;
+  --os-text-muted: #9aa5b5;
+  --os-accent: #d8a657;
+  --os-accent-soft: rgba(216, 166, 87, 0.16);
+  --os-ok: #78b78c;
+  --os-warn: #d89b52;
+  --os-err: #c96e6b;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', 'Menlo', 'Monaco', 'Consolas', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--boot-bg);
+  color: var(--os-text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* ==========================================================================
+   1. PURE BLACK BOOT START EXPERIENCE (ALWAYS PLAYS ON PAGE LOAD)
+   ========================================================================== */
+#boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background-color: #000000;
+  color: #f4f4f4;
+  font-family: var(--font-mono);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.65s ease;
+}
+
+#boot-screen.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-terminal-box {
+  width: min(440px, 88vw);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 32px;
+  border: 1.5px solid #ffffff;
+  background: #000000;
+}
+
+.boot-kicker {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  font-weight: 400;
+}
+
+.boot-prompt-sub {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: #9e9e9e;
+  text-transform: uppercase;
+}
+
+.boot-prompt-line {
+  font-size: 13px;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.boot-loader-wrap {
+  width: 210px;
+  max-width: 78vw;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0;
+  opacity: 0.6;
+}
+
+.boot-loader-track {
+  width: 100%;
+  height: 2px;
+  background: #1a1a1a;
+  overflow: hidden;
+}
+
+.boot-loader-fill {
+  width: 0%;
+  height: 100%;
+  background: #ffffff;
+  transition: width 0.18s linear;
+}
+
+.boot-status-line {
+  font-size: 9.5px;
+  color: #888888;
+  letter-spacing: 0.08em;
+  min-height: 12px;
+}
+
+.boot-start-btn {
+  margin-top: 6px;
+  background: #000000;
+  color: #ffffff;
+  border: 1px solid #ffffff;
+  padding: 8px 26px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.boot-start-btn:hover,
+.boot-start-btn:focus-visible {
+  background-color: #ffffff;
+  color: #000000;
+  outline: none;
+}
+
+.boot-start-btn:active {
+  transform: scale(0.98);
+}
+
+.boot-cursor {
+  display: inline-block;
+  margin-left: 2px;
+  font-weight: 700;
+  animation: bootBlink 1s steps(1, end) infinite;
+}
+
+/* ==========================================================================
+   2. 3D WORKSTATION & CSS3D STAGES
+   ========================================================================== */
+#workstation-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 46%, #d5ddf3 0%, #bec8e4 54%, #aeb9d9 100%);
+}
+
+#webgl-stage,
+#css3d-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#webgl-stage {
+  z-index: 1;
+}
+
+#webgl-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#webgl-stage canvas:active {
+  cursor: grabbing;
+}
+
+#css3d-stage {
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Static WebGL unavailable fallback banner */
+#webgl-fallback-notice {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  background: rgba(24, 28, 34, 0.94);
+  border: 1px solid var(--os-border-light);
+  color: var(--os-text);
+  padding: 8px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  border-radius: 4px;
+  display: none;
+}
+
+#webgl-fallback-notice.visible {
+  display: block;
+}
+
+/* ==========================================================================
+   3. MINIMALIST WORKSTATION ROOM HUD
+   ========================================================================== */
+#room-hud {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+#room-hud.visible {
+  opacity: 1;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.hud-btn,
+.hud-chip {
+  background: rgba(16, 20, 30, 0.56);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #f4f6fb;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  padding: 5px 10px;
+  border-radius: 0;
+}
+
+.hud-btn {
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.hud-btn:hover {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #ffffff;
+  color: #0e121a;
+}
+
+.hud-btn.primary {
+  border-color: rgba(255, 255, 255, 0.72);
+  color: #ffffff;
+}
+
+.hud-btn.primary:hover {
+  background: #ffffff;
+  color: #0e121a;
+}
+
+.hud-vol-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(16, 20, 30, 0.56);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0;
+  padding: 4px 9px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #f4f6fb;
+}
+
+.hud-vol-slider,
+.tray-vol-slider {
+  accent-color: #ffffff;
+  cursor: pointer;
+}
+
+.hud-vol-slider {
+  width: 60px;
+}
+
+.tray-vol-slider {
+  width: 54px;
+}
+
+#hud-hint-bar {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: rgba(12, 15, 22, 0.65);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  padding: 7px 18px;
+  border-radius: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  white-space: nowrap;
+}
+
+#hud-hint-bar.visible {
+  opacity: 1;
+}
+
+/* Mobile / Flat OS Mode */
+#cdx-os-screen.flat-fallback-mode {
+  position: fixed !important;
+  inset: 48px 8px 8px 8px !important;
+  width: auto !important;
+  height: auto !important;
+  z-index: 35 !important;
+  border-radius: 6px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+}
+
+@media (max-width: 760px) {
+  .hud-hide-mobile {
+    display: none;
+  }
+
+  #hud-hint-bar {
+    font-size: 10px;
+    max-width: 92vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

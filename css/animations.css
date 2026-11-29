@@ -1,0 +1,61 @@
+/* ==========================================================================
+   CPU DETECTIVE X — Subtle Workstation & OS Animations
+   ========================================================================== */
+
+@keyframes bootBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes windowOpen {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes windowMinimize {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.88) translateY(28px);
+  }
+}
+
+@keyframes statusPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes scanBeam {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.os-window.opening {
+  animation: windowOpen 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.os-window.minimizing {
+  animation: windowMinimize 0.16s ease forwards;
+}
+
+.status-dot-live {
+  animation: statusPulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-window.opening,
+  .os-window.minimizing,
+  .boot-cursor,
+  .status-dot-live {
+    animation: none !important;
+  }
+}
