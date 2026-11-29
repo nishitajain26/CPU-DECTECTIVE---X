@@ -175,6 +175,45 @@ class CPUBuilder3DWorkshop {
     this.nextUid = 1;
     this.simStep = -1;
     this.simStatusText = 'Place components & connect buses, or Load Predefined Architecture.';
+    this._loadingPreset = false;
+    this._batchUpdating = false;
+    this._wireRebuildRaf = 0;
+    this._wireRebuildPending = false;
+    this._pulseGeo = null;
+    this._pulseMats = new Map();
+  }
+
+  _getPulseGeo() {
+    if (!this._pulseGeo && window.THREE) {
+      this._pulseGeo = new THREE.SphereGeometry(0.15, 10, 8);
+    }
+    return this._pulseGeo;
+  }
+
+  _getPulseMat(colorHex) {
+    if (!this._pulseMats.has(colorHex) && window.THREE) {
+      this._pulseMats.set(colorHex, new THREE.MeshBasicMaterial({ color: colorHex }));
+    }
+    return this._pulseMats.get(colorHex);
+  }
+
+  _clearSignalPulses() {
+    for (let i = this.signalPulses.length - 1; i >= 0; i--) {
+      const p = this.signalPulses[i];
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    }
+    this.signalPulses = [];
+  }
+
+  clearTimers() {
+    if (this._wireRebuildRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._wireRebuildRaf);
+      this._wireRebuildRaf = 0;
+    }
+    this._wireRebuildPending = false;
+    this.isDraggingComp = false;
+    this.dragTargetComp = null;
+    if (window.csaAnim) window.csaAnim.cancelTag('cpu-build');
   }
 
   get container() {
@@ -415,14 +454,16 @@ class CPUBuilder3DWorkshop {
     };
     this.placedComponents.push(compRecord);
 
-    // Pop-in drop animation
-    if (window.csaAnim && !window.csaAnim.reducedMotion) {
+    // Pop-in drop animation (skip during batch/preset loading so port world positions stay grounded at y=0)
+    if (!this._loadingPreset && !this._batchUpdating && window.csaAnim && !window.csaAnim.reducedMotion) {
       group.position.y = 2.0;
       window.csaAnim.tween({ target: group.position, to: { y: 0 }, duration: 0.34, easing: 'easeOutBack', tag: 'cpu-build' });
     }
 
-    this.selectComponent(uid);
-    this.refreshSidePanels();
+    if (!this._loadingPreset && !this._batchUpdating) {
+      this.selectComponent(uid);
+      this.refreshSidePanels();
+    }
     return compRecord;
   }
 
@@ -561,7 +602,9 @@ class CPUBuilder3DWorkshop {
       curve: null,
       tubeMesh: null
     });
-    this.rebuildAllWires();
+    if (!this._loadingPreset && !this._batchUpdating) {
+      this.rebuildAllWires();
+    }
   }
 
   highlightCompatiblePorts(sourcePort) {
@@ -597,7 +640,13 @@ class CPUBuilder3DWorkshop {
   }
 
   rebuildAllWires() {
-    if (!this.wiresGroup) return;
+    if (!this.wiresGroup || !this.workbenchGroup) return;
+    if (this._wireRebuildRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._wireRebuildRaf);
+      this._wireRebuildRaf = 0;
+    }
+    this._wireRebuildPending = false;
+
     while (this.wiresGroup.children.length > 0) {
       const m = this.wiresGroup.children.pop();
       CSASceneManager.disposeObject3D(m);
@@ -619,9 +668,23 @@ class CPUBuilder3DWorkshop {
       mA.getWorldPosition(p1);
       mB.getWorldPosition(p2);
 
+      if (
+        !Number.isFinite(p1.x) || !Number.isFinite(p1.y) || !Number.isFinite(p1.z) ||
+        !Number.isFinite(p2.x) || !Number.isFinite(p2.y) || !Number.isFinite(p2.z)
+      ) {
+        conn.curve = null;
+        return;
+      }
+
+      const dist = p1.distanceTo(p2);
+      if (dist < 0.02) {
+        conn.curve = null;
+        return;
+      }
+
       // Clean elevated PCB trace spline
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-      mid.y += 0.45 + Math.min(0.9, p1.distanceTo(p2) * 0.08);
+      mid.y += 0.45 + Math.min(0.9, dist * 0.08);
 
       const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
       conn.curve = curve;
@@ -630,7 +693,7 @@ class CPUBuilder3DWorkshop {
         : (conn.domain === 'control' ? 0x334155
         : (conn.domain === 'clock' ? 0xFFFFFF : 0xCBD5E1));
 
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.055, 8, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 20, 0.055, 8, false);
       const tubeMat = new THREE.MeshStandardMaterial({
         color: colorHex,
         roughness: 0.28,
@@ -643,62 +706,84 @@ class CPUBuilder3DWorkshop {
     });
   }
 
+  _scheduleWireRebuild() {
+    this._wireRebuildPending = true;
+    if (this._wireRebuildRaf) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      this.rebuildAllWires();
+      return;
+    }
+    this._wireRebuildRaf = requestAnimationFrame(() => {
+      this._wireRebuildRaf = 0;
+      if (this._wireRebuildPending) {
+        this.rebuildAllWires();
+      }
+    });
+  }
+
   /**
    * Reset & Load Complete Predefined Educational CPU Architecture (All 14 modules)
    */
   loadPredefinedArchitecture(showToast = true) {
     this._loadingPreset = true;
-    this.initScene();
-    this.resetWorkspace(false);
+    this._batchUpdating = true;
+    try {
+      this.initScene();
+      this.resetWorkspace(false);
 
-    // Architectural layout cleanly arranged across the motherboard
-    const clk = this.addComponent('CLK', -7.4, -4.5);
-    const pc = this.addComponent('PC', -7.4, -1.5);
-    const mar = this.addComponent('MAR', -4.2, -1.5);
-    const addrBus = this.addComponent('ADDR_BUS', -0.4, -4.4);
-    const ram = this.addComponent('RAM', 4.6, -4.4);
-    const mdr = this.addComponent('MDR', 4.6, -1.4);
+      // Architectural layout cleanly arranged across the motherboard
+      const clk = this.addComponent('CLK', -7.4, -4.5);
+      const pc = this.addComponent('PC', -7.4, -1.5);
+      const mar = this.addComponent('MAR', -4.2, -1.5);
+      const addrBus = this.addComponent('ADDR_BUS', -0.4, -4.4);
+      const ram = this.addComponent('RAM', 4.6, -4.4);
+      const mdr = this.addComponent('MDR', 4.6, -1.4);
 
-    const ir = this.addComponent('IR', -4.2, 2.2);
-    const cu = this.addComponent('CU', -7.4, 2.2);
-    const ctrlBus = this.addComponent('CTRL_BUS', -4.0, 5.2);
+      const ir = this.addComponent('IR', -4.2, 2.2);
+      const cu = this.addComponent('CU', -7.4, 2.2);
+      const ctrlBus = this.addComponent('CTRL_BUS', -4.0, 5.2);
 
-    const dataBus = this.addComponent('DATA_BUS', 0.2, 0.8);
-    const acc = this.addComponent('ACC', 0.2, -1.4);
-    const gpr = this.addComponent('GPR', 4.6, 2.4);
-    const alu = this.addComponent('ALU', 0.2, 4.4);
-    const flags = this.addComponent('FLAGS', 4.6, 5.2);
+      const dataBus = this.addComponent('DATA_BUS', 0.2, 0.8);
+      const acc = this.addComponent('ACC', 0.2, -1.4);
+      const gpr = this.addComponent('GPR', 4.6, 2.4);
+      const alu = this.addComponent('ALU', 0.2, 4.4);
+      const flags = this.addComponent('FLAGS', 4.6, 5.2);
 
-    // Wire Clock Distribution
-    this.connectPorts(clk.uid, 'clk_pc', pc.uid, 'in_clk', 'clock');
-    this.connectPorts(clk.uid, 'clk_cu', cu.uid, 'in_clk', 'clock');
+      // Wire Clock Distribution
+      this.connectPorts(clk.uid, 'clk_pc', pc.uid, 'in_clk', 'clock');
+      this.connectPorts(clk.uid, 'clk_cu', cu.uid, 'in_clk', 'clock');
 
-    // Wire Address Path: PC -> MAR -> ADDR_BUS -> RAM
-    this.connectPorts(pc.uid, 'out_addr', mar.uid, 'in_addr', 'address');
-    this.connectPorts(mar.uid, 'out_addr', addrBus.uid, 'in_addr', 'address');
-    this.connectPorts(addrBus.uid, 'out_addr', ram.uid, 'in_addr', 'address');
+      // Wire Address Path: PC -> MAR -> ADDR_BUS -> RAM
+      this.connectPorts(pc.uid, 'out_addr', mar.uid, 'in_addr', 'address');
+      this.connectPorts(mar.uid, 'out_addr', addrBus.uid, 'in_addr', 'address');
+      this.connectPorts(addrBus.uid, 'out_addr', ram.uid, 'in_addr', 'address');
 
-    // Wire Memory Read/Write & Internal Data Highway
-    this.connectPorts(ram.uid, 'io_data', mdr.uid, 'io_mem', 'data');
-    this.connectPorts(mdr.uid, 'io_bus', dataBus.uid, 'tap_e', 'data');
-    this.connectPorts(dataBus.uid, 'tap_w', ir.uid, 'in_data', 'data');
-    this.connectPorts(ir.uid, 'out_cu', cu.uid, 'in_ir', 'data');
+      // Wire Memory Read/Write & Internal Data Highway
+      this.connectPorts(ram.uid, 'io_data', mdr.uid, 'io_mem', 'data');
+      this.connectPorts(mdr.uid, 'io_bus', dataBus.uid, 'tap_e', 'data');
+      this.connectPorts(dataBus.uid, 'tap_w', ir.uid, 'in_data', 'data');
+      this.connectPorts(ir.uid, 'out_cu', cu.uid, 'in_ir', 'data');
 
-    // Wire Execution Core (ACC <-> DataBus <-> GPR <-> ALU -> FLAGS)
-    this.connectPorts(dataBus.uid, 'tap_n', acc.uid, 'in_data', 'data');
-    this.connectPorts(acc.uid, 'out_alu', alu.uid, 'in_a', 'data');
-    this.connectPorts(gpr.uid, 'io_data', alu.uid, 'in_b', 'data');
-    this.connectPorts(alu.uid, 'out_res', dataBus.uid, 'tap_s', 'data');
-    this.connectPorts(alu.uid, 'out_flags', flags.uid, 'in_flags', 'flags');
+      // Wire Execution Core (ACC <-> DataBus <-> GPR <-> ALU -> FLAGS)
+      this.connectPorts(dataBus.uid, 'tap_n', acc.uid, 'in_data', 'data');
+      this.connectPorts(acc.uid, 'out_alu', alu.uid, 'in_a', 'data');
+      this.connectPorts(gpr.uid, 'io_data', alu.uid, 'in_b', 'data');
+      this.connectPorts(alu.uid, 'out_res', dataBus.uid, 'tap_s', 'data');
+      this.connectPorts(alu.uid, 'out_flags', flags.uid, 'in_flags', 'flags');
 
-    // Wire Control Distribution: CU -> CTRL_BUS -> Units
-    this.connectPorts(cu.uid, 'out_ctrl', ctrlBus.uid, 'in_ctrl', 'control');
-    this.connectPorts(ctrlBus.uid, 'out_a', mar.uid, 'in_ctrl', 'control');
-    this.connectPorts(ctrlBus.uid, 'out_b', alu.uid, 'in_ctrl', 'control');
-    this.connectPorts(ctrlBus.uid, 'out_c', ram.uid, 'in_ctrl', 'control');
+      // Wire Control Distribution: CU -> CTRL_BUS -> Units
+      this.connectPorts(cu.uid, 'out_ctrl', ctrlBus.uid, 'in_ctrl', 'control');
+      this.connectPorts(ctrlBus.uid, 'out_a', mar.uid, 'in_ctrl', 'control');
+      this.connectPorts(ctrlBus.uid, 'out_b', alu.uid, 'in_ctrl', 'control');
+      this.connectPorts(ctrlBus.uid, 'out_c', ram.uid, 'in_ctrl', 'control');
 
-    this.selectComponent(alu.uid);
-    this._loadingPreset = false;
+      this.selectComponent(alu.uid);
+    } finally {
+      this._loadingPreset = false;
+      this._batchUpdating = false;
+    }
+
+    this.rebuildAllWires();
     this.simStatusText = 'Predefined Von Neumann 8-bit CPU loaded with 14 modules & 17 active bus connections.';
     if (showToast && window.Helpers) {
       Helpers.showToast('Loaded complete 14-module Von Neumann CPU architecture!', 'success', 2600);
@@ -707,7 +792,8 @@ class CPUBuilder3DWorkshop {
   }
 
   resetWorkspace(showToast = true) {
-    if (window.csaAnim) window.csaAnim.cancelTag('cpu-build');
+    this.clearTimers();
+    this._clearSignalPulses();
     this.placedComponents.forEach(c => {
       if (c.group.parent) c.group.parent.remove(c.group);
       CSASceneManager.disposeObject3D(c.group);
@@ -718,7 +804,9 @@ class CPUBuilder3DWorkshop {
     this.pendingPort = null;
     this.simStep = -1;
     this.rebuildAllWires();
-    this.refreshSidePanels();
+    if (!this._loadingPreset && !this._batchUpdating) {
+      this.refreshSidePanels();
+    }
     if (showToast && window.Helpers) {
       Helpers.showToast('Workbench reset to clean motherboard.', 'info', 1800);
     }
@@ -785,17 +873,22 @@ class CPUBuilder3DWorkshop {
     });
 
     // Spawn 3D Data Capsules along all connected wires involved in active domains
-    this.connections.forEach(conn => {
-      if (!conn.curve) return;
-      if (activePhase.domains.includes(conn.domain)) {
-        const orb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.16, 12, 10),
-          new THREE.MeshBasicMaterial({ color: 0xFBBF24 })
-        );
-        this.pulsesGroup.add(orb);
-        this.signalPulses.push({ mesh: orb, curve: conn.curve, progress: 0, speed: 1.35 });
-      }
-    });
+    const pulseGeo = this._getPulseGeo();
+    const pulseMat = this._getPulseMat(0xFBBF24);
+    if (pulseGeo && pulseMat && this.pulsesGroup) {
+      this.connections.forEach(conn => {
+        if (!conn.curve) return;
+        if (activePhase.domains.includes(conn.domain)) {
+          if (this.signalPulses.length >= 48) {
+            const oldest = this.signalPulses.shift();
+            if (oldest && oldest.mesh && oldest.mesh.parent) oldest.mesh.parent.remove(oldest.mesh);
+          }
+          const orb = new THREE.Mesh(pulseGeo, pulseMat);
+          this.pulsesGroup.add(orb);
+          this.signalPulses.push({ mesh: orb, curve: conn.curve, progress: 0, speed: 1.35 });
+        }
+      });
+    }
 
     if (window.byteCompanion) {
       window.byteCompanion.setSpeechText(`CPU Workshop [${activePhase.label}]`);
@@ -1091,14 +1184,16 @@ class CPUBuilder3DWorkshop {
     const planeHits = sm.raycast(e, [this.motherboardPlane], false);
     if (planeHits.length > 0) {
       const pt = planeHits[0].point;
-      // Clean grid snapping (1.0 unit precision) inside motherboard bounds
+      if (!Number.isFinite(pt.x) || !Number.isFinite(pt.z)) return;
+      // Clean grid snapping (0.5 unit precision) inside motherboard bounds
       const sx = THREE.MathUtils.clamp(Math.round(pt.x * 2) / 2, -8.5, 8.5);
       const sz = THREE.MathUtils.clamp(Math.round(pt.z * 2) / 2, -5.8, 5.8);
+      if (this.dragTargetComp.x === sx && this.dragTargetComp.z === sz) return;
       this.dragTargetComp.x = sx;
       this.dragTargetComp.z = sz;
       this.dragTargetComp.group.position.set(sx, 0, sz);
       this.dragTargetComp.group.updateMatrixWorld(true);
-      this.rebuildAllWires();
+      this._scheduleWireRebuild();
     }
   }
 
@@ -1106,6 +1201,9 @@ class CPUBuilder3DWorkshop {
     if (this.isDraggingComp) {
       this.isDraggingComp = false;
       this.dragTargetComp = null;
+      if (this._wireRebuildPending) {
+        this.rebuildAllWires();
+      }
       if (sm.orbit) sm.orbit.enabled = true;
       this.refreshInspectorPanel();
     }
@@ -1116,13 +1214,14 @@ class CPUBuilder3DWorkshop {
     for (let i = this.signalPulses.length - 1; i >= 0; i--) {
       const p = this.signalPulses[i];
       p.progress += delta * p.speed;
-      if (p.progress >= 1.0) {
+      if (p.progress >= 1.0 || !p.curve) {
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.signalPulses.splice(i, 1);
       } else {
-        p.mesh.position.copy(p.curve.getPointAt(p.progress));
+        const pt = p.curve.getPointAt(THREE.MathUtils.clamp(p.progress, 0, 1));
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          p.mesh.position.copy(pt);
+        }
       }
     }
   }

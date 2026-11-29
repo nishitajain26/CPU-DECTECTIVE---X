@@ -38,6 +38,8 @@ class CDXOperatingSystem {
     this.activeSelectNative = null;
     this.activeSelectTrigger = null;
     this._selectObserver = null;
+    this._isEnhancingSelects = false;
+    this._selectRafId = 0;
 
     this._renderDesktopIcons();
     this._renderStartMenu();
@@ -143,76 +145,111 @@ class CDXOperatingSystem {
     this.osScreenEl.appendChild(this.selectMenuEl);
 
     if (this.windowLayerEl && typeof MutationObserver !== 'undefined') {
-      let pendingSync = false;
-      this._selectObserver = new MutationObserver(() => {
-        if (pendingSync) return;
-        pendingSync = true;
-        queueMicrotask(() => {
-          pendingSync = false;
+      this._selectObserver = new MutationObserver((mutations) => {
+        if (this._isEnhancingSelects || this._selectRafId) return;
+        let hasRelevantSelectMutation = false;
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          const targetEl = m.target && m.target.nodeType === 1 ? m.target : null;
+          if (targetEl && targetEl.closest && targetEl.closest('.cdx-select-trigger')) continue;
+          if (targetEl && targetEl.tagName === 'SELECT' && targetEl.classList.contains('cdx-select')) {
+            hasRelevantSelectMutation = true;
+            break;
+          }
+          if (m.addedNodes && m.addedNodes.length > 0) {
+            for (let j = 0; j < m.addedNodes.length; j++) {
+              const node = m.addedNodes[j];
+              if (node.nodeType === 1 && (node.matches('select.cdx-select') || (node.querySelector && node.querySelector('select.cdx-select')))) {
+                hasRelevantSelectMutation = true;
+                break;
+              }
+            }
+          }
+          if (hasRelevantSelectMutation) break;
+        }
+        if (!hasRelevantSelectMutation) return;
+
+        this._selectRafId = requestAnimationFrame(() => {
+          this._selectRafId = 0;
           this.enhanceSelects(this.windowLayerEl);
         });
       });
-      this._selectObserver.observe(this.windowLayerEl, {
-        childList: true,
-        subtree: true
-      });
+      this._observeSelects();
     }
   }
 
-  enhanceSelects(root = this.windowLayerEl) {
-    if (!root) return;
-    root.querySelectorAll('select.cdx-select').forEach((sel) => {
-      if (!sel.isConnected) return;
-      let wrap = sel.parentElement && sel.parentElement.classList.contains('cdx-select-wrap')
-        ? sel.parentElement
-        : null;
-
-      if (!wrap) {
-        wrap = document.createElement('div');
-        wrap.className = 'cdx-select-wrap';
-        if (sel.classList.contains('cdx-inline-select')) {
-          wrap.classList.add('cdx-inline-select');
-        }
-        if (sel.style.width) {
-          wrap.style.width = sel.style.width;
-          sel.style.width = '100%';
-        }
-        sel.parentNode.insertBefore(wrap, sel);
-        wrap.appendChild(sel);
-        sel.classList.add('cdx-select-native-hidden');
-        sel.tabIndex = -1;
-
-        const trig = document.createElement('button');
-        trig.type = 'button';
-        trig.className = 'cdx-select-trigger';
-        trig.setAttribute('aria-haspopup', 'listbox');
-        trig.setAttribute('aria-expanded', 'false');
-        trig.innerHTML = `<span class="cdx-select-label"></span><span class="cdx-select-arrow" aria-hidden="true">▼</span>`;
-        wrap.appendChild(trig);
-
-        trig.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.closeStartMenu();
-          if (this.activeSelectTrigger === trig && this.selectMenuEl.classList.contains('open')) {
-            this.closeSelectMenu();
-          } else {
-            this._openSelectMenu(sel, trig);
-          }
-        });
-
-        sel.addEventListener('change', () => this._syncSelectTriggerLabel(sel, trig));
-      }
-
-      const trig = wrap.querySelector('.cdx-select-trigger');
-      if (trig) this._syncSelectTriggerLabel(sel, trig);
+  _observeSelects() {
+    if (!this._selectObserver || !this.windowLayerEl) return;
+    this._selectObserver.observe(this.windowLayerEl, {
+      childList: true,
+      subtree: true
     });
+  }
+
+  enhanceSelects(root = this.windowLayerEl) {
+    if (!root || this._isEnhancingSelects) return;
+    this._isEnhancingSelects = true;
+    if (this._selectObserver) this._selectObserver.disconnect();
+    try {
+      root.querySelectorAll('select.cdx-select').forEach((sel) => {
+        if (!sel.isConnected) return;
+        let wrap = sel.parentElement && sel.parentElement.classList.contains('cdx-select-wrap')
+          ? sel.parentElement
+          : null;
+
+        if (!wrap) {
+          wrap = document.createElement('div');
+          wrap.className = 'cdx-select-wrap';
+          if (sel.classList.contains('cdx-inline-select')) {
+            wrap.classList.add('cdx-inline-select');
+          }
+          if (sel.style.width) {
+            wrap.style.width = sel.style.width;
+            sel.style.width = '100%';
+          }
+          sel.parentNode.insertBefore(wrap, sel);
+          wrap.appendChild(sel);
+          sel.classList.add('cdx-select-native-hidden');
+          sel.tabIndex = -1;
+
+          const trig = document.createElement('button');
+          trig.type = 'button';
+          trig.className = 'cdx-select-trigger';
+          trig.setAttribute('aria-haspopup', 'listbox');
+          trig.setAttribute('aria-expanded', 'false');
+          trig.innerHTML = `<span class="cdx-select-label"></span><span class="cdx-select-arrow" aria-hidden="true">▼</span>`;
+          wrap.appendChild(trig);
+
+          trig.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.closeStartMenu();
+            if (this.activeSelectTrigger === trig && this.selectMenuEl.classList.contains('open')) {
+              this.closeSelectMenu();
+            } else {
+              this._openSelectMenu(sel, trig);
+            }
+          });
+
+          sel.addEventListener('change', () => this._syncSelectTriggerLabel(sel, trig));
+        }
+
+        const trig = wrap.querySelector('.cdx-select-trigger');
+        if (trig) this._syncSelectTriggerLabel(sel, trig);
+      });
+    } finally {
+      this._isEnhancingSelects = false;
+      this._observeSelects();
+    }
   }
 
   _syncSelectTriggerLabel(sel, trig) {
     const labelEl = trig.querySelector('.cdx-select-label');
     if (!labelEl) return;
     const opt = sel.options[sel.selectedIndex] || sel.options[0];
-    labelEl.textContent = opt ? opt.textContent : 'Select...';
+    const nextText = opt ? opt.textContent : 'Select...';
+    if (labelEl.textContent !== nextText) {
+      labelEl.textContent = nextText;
+    }
   }
 
   _openSelectMenu(sel, trig) {

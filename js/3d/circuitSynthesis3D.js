@@ -86,6 +86,24 @@ class CircuitSynthesis3D {
     this.inputNodes = [];
     this.outputNodes = [];
     this.onToggleInput3D = null;
+    this._packetGeo = null;
+    this._packetMat = null;
+  }
+
+  _getPacketAssets() {
+    if (!this._packetGeo && window.THREE) {
+      this._packetGeo = new THREE.SphereGeometry(0.11, 10, 8);
+      this._packetMat = new THREE.MeshBasicMaterial({ color: 0xFBBF24 });
+    }
+    return { geo: this._packetGeo, mat: this._packetMat };
+  }
+
+  clearTimers() {
+    if (window.csaAnim) window.csaAnim.cancelTag('synth-3d');
+    this.packets.forEach(p => {
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    });
+    this.packets = [];
   }
 
   buildBaseScene() {
@@ -128,6 +146,11 @@ class CircuitSynthesis3D {
     this.buildBaseScene();
     if (window.csaAnim) window.csaAnim.cancelTag('synth-3d');
 
+    this.packets.forEach(p => {
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    });
+    this.packets = [];
+
     while (this.dynamicGroup.children.length > 0) {
       const ch = this.dynamicGroup.children.pop();
       CSASceneManager.disposeObject3D(ch);
@@ -135,7 +158,6 @@ class CircuitSynthesis3D {
     this.wires = [];
     this.inputNodes = [];
     this.outputNodes = [];
-    this.packets = [];
 
     const pal = CSAMaterials.getPalette();
     const blockPositions = {};
@@ -252,10 +274,11 @@ class CircuitSynthesis3D {
     });
 
     // 4. Route 3D Conductive Copper Wires + Signal Packets
+    const packetAssets = this._getPacketAssets();
     topo.wires.forEach(([srcKey, dstKey], wi) => {
       const p1 = blockPositions[srcKey];
       const p2 = blockPositions[dstKey];
-      if (!p1 || !p2) return;
+      if (!p1 || !p2 || p1.distanceTo(p2) < 0.02) return;
 
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
       mid.y += 0.35 + (wi % 2) * 0.12;
@@ -272,13 +295,12 @@ class CircuitSynthesis3D {
       this.wires.push(curve);
 
       // Fire animated signal sphere
-      const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 10, 8),
-        new THREE.MeshBasicMaterial({ color: 0xFBBF24 })
-      );
-      orb.visible = false;
-      this.dynamicGroup.add(orb);
-      this.packets.push({ mesh: orb, curve, progress: -wi * 0.04, speed: 1.9 });
+      if (packetAssets.geo && packetAssets.mat && this.packets.length < 36) {
+        const orb = new THREE.Mesh(packetAssets.geo, packetAssets.mat);
+        orb.visible = false;
+        this.dynamicGroup.add(orb);
+        this.packets.push({ mesh: orb, curve, progress: -wi * 0.04, speed: 1.9 });
+      }
     });
   }
 
@@ -312,14 +334,15 @@ class CircuitSynthesis3D {
       const p = this.packets[i];
       p.progress += delta * p.speed;
       if (p.progress < 0) continue;
-      if (p.progress >= 1.0) {
+      if (p.progress >= 1.0 || !p.curve) {
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.packets.splice(i, 1);
       } else {
         p.mesh.visible = true;
-        p.mesh.position.copy(p.curve.getPointAt(p.progress));
+        const pt = p.curve.getPointAt(THREE.MathUtils.clamp(p.progress, 0, 1));
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          p.mesh.position.copy(pt);
+        }
       }
     }
   }
@@ -506,6 +529,7 @@ class CircuitBuilder3D {
 
       const p1 = src.outPos;
       const p2 = dst.inPos[w.toPin];
+      if (!Number.isFinite(p1.x) || !Number.isFinite(p2.x) || p1.distanceTo(p2) < 0.02) return;
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
       mid.y += 0.45;
       const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
@@ -554,15 +578,25 @@ class CircuitBuilder3D {
     }
   }
 
+  clearTimers() {
+    this.isDragging = false;
+    this.dragNodeId = null;
+    this._lastDragKey = null;
+  }
+
   onPointerMove(e, sm) {
     if (!this.isDragging || !this.dragNodeId || !this.dragPlane) return;
     const hits = sm.raycast(e, [this.dragPlane], false);
     if (hits.length > 0) {
       const pt = hits[0].point;
-      const px = THREE.MathUtils.clamp(((pt.x / 5.8) * 320 + 320) - 50, 20, 620);
-      const py = THREE.MathUtils.clamp(((pt.z / 3.2) * 170 + 170) - 30, 20, 340);
+      if (!Number.isFinite(pt.x) || !Number.isFinite(pt.z)) return;
+      const px = Math.round(THREE.MathUtils.clamp(((pt.x / 5.8) * 320 + 320) - 50, 20, 620) / 4) * 4;
+      const py = Math.round(THREE.MathUtils.clamp(((pt.z / 3.2) * 170 + 170) - 30, 20, 340) / 4) * 4;
+      const key = `${this.dragNodeId}:${px}:${py}`;
+      if (this._lastDragKey === key) return;
+      this._lastDragKey = key;
       if (typeof this.onNodeMoved3D === 'function') {
-        this.onNodeMoved3D(this.dragNodeId, Math.round(px), Math.round(py));
+        this.onNodeMoved3D(this.dragNodeId, px, py);
       }
     }
   }
@@ -571,6 +605,7 @@ class CircuitBuilder3D {
     if (this.isDragging) {
       this.isDragging = false;
       this.dragNodeId = null;
+      this._lastDragKey = null;
       if (sm.orbit) sm.orbit.enabled = true;
     }
   }

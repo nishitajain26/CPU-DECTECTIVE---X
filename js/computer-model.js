@@ -527,17 +527,26 @@ class ComputerWorkstation {
     plantGroup.add(pot, soil);
 
     const makeLeaf = (length, width, archY, tiltX, rotY, bright) => {
-      const geo = new THREE.PlaneGeometry(width, length, 3, 8);
-      geo.translate(0, length / 2, 0);
+      const safeLength = Math.max(0.05, Number.isFinite(length) ? length : 0.4);
+      const safeWidth = Math.max(0.02, Number.isFinite(width) ? width : 0.1);
+      const geo = new THREE.PlaneGeometry(safeWidth, safeLength, 3, 8);
+      geo.translate(0, safeLength / 2, 0);
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const py = pos.getY(i);
-        const t = py / length; // 0 base -> 1 tip
+        // Clamp t to [0, 1] because -length/2 + length/2 can produce -2.77e-17 -> Math.pow(neg, 1.8) === NaN
+        const rawT = py / safeLength;
+        const t = Number.isFinite(rawT) ? Math.max(0, Math.min(1, rawT)) : 0;
         const taper = Math.sin(t * Math.PI * 0.92 + 0.14);
-        pos.setX(i, pos.getX(i) * taper);
-        pos.setZ(i, Math.sin(t * Math.PI) * archY * 0.4 + Math.pow(t, 1.8) * archY);
+        const nextX = pos.getX(i) * taper;
+        const nextZ = Math.sin(t * Math.PI) * archY * 0.4 + Math.pow(t, 1.8) * archY;
+        pos.setX(i, Number.isFinite(nextX) ? nextX : 0);
+        pos.setY(i, Number.isFinite(py) ? Math.max(0, py) : 0);
+        pos.setZ(i, Number.isFinite(nextZ) ? nextZ : 0);
       }
+      pos.needsUpdate = true;
       geo.computeVertexNormals();
+      geo.computeBoundingSphere();
       const leaf = new THREE.Mesh(geo, bright ? this.materials.leafBright : this.materials.leafGreen);
       leaf.position.y = 0.20;
       leaf.rotation.order = 'YXZ';
@@ -656,8 +665,10 @@ class ComputerWorkstation {
 
   setMouseOffset(nx, ny) {
     if (!this.mouseGroup) return;
-    this.mouseGroup.position.x = 0.68 + Math.max(-0.08, Math.min(0.08, nx * 0.07));
-    this.mouseGroup.position.z = 0.46 + Math.max(-0.06, Math.min(0.06, ny * 0.05));
+    const sx = Number.isFinite(nx) ? nx : 0;
+    const sy = Number.isFinite(ny) ? ny : 0;
+    this.mouseGroup.position.x = 0.68 + Math.max(-0.08, Math.min(0.08, sx * 0.07));
+    this.mouseGroup.position.z = 0.46 + Math.max(-0.06, Math.min(0.06, sy * 0.05));
   }
 
   setLampEnabled() {}

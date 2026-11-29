@@ -255,13 +255,25 @@ class WorkstationSceneController {
   registerSubSceneCanvas(id, controller, canvasEl) {
     if (!id || !controller || !canvasEl) return;
 
+    this.unregisterSubSceneCanvas(id);
     this._themeSubSceneDark(controller.scene);
-    this._attachSubCanvasControls(canvasEl, controller);
-    this.subScenes.set(id, { id, controller, canvas: canvasEl });
+    const cleanup = this._attachSubCanvasControls(canvasEl, controller);
+    this.subScenes.set(id, { id, controller, canvas: canvasEl, cleanup });
   }
 
   unregisterSubSceneCanvas(id) {
-    this.subScenes.delete(id);
+    const entry = this.subScenes.get(id);
+    if (entry) {
+      if (typeof entry.cleanup === 'function') entry.cleanup();
+      if (entry.controller && typeof entry.controller.clearTimers === 'function') {
+        entry.controller.clearTimers();
+      }
+      if (entry.controller && entry.controller.isDraggingComp !== undefined) {
+        entry.controller.isDraggingComp = false;
+        entry.controller.dragTargetComp = null;
+      }
+      this.subScenes.delete(id);
+    }
   }
 
   _themeSubSceneDark(subScene) {
@@ -272,7 +284,9 @@ class WorkstationSceneController {
   }
 
   _attachSubCanvasControls(canvasEl, controller) {
-    if (canvasEl.dataset.sub3dBound === '1') return;
+    if (canvasEl.dataset.sub3dBound === '1' && typeof canvasEl._cdxSubCleanup === 'function') {
+      return canvasEl._cdxSubCleanup;
+    }
     canvasEl.dataset.sub3dBound = '1';
 
     let dragging = false;
@@ -334,10 +348,11 @@ class WorkstationSceneController {
         }
       },
       raycast: (event, objects, recursive = true) => {
-        if (!controller.camera || !objects || objects.length === 0) return [];
+        if (!controller.camera || !objects || objects.length === 0 || !event) return [];
         const cw = Math.max(1, canvasEl.clientWidth || canvasEl.width);
         const ch = Math.max(1, canvasEl.clientHeight || canvasEl.height);
         const rect = canvasEl.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return [];
         const localX = (typeof event.offsetX === 'number' && event.target === canvasEl)
           ? event.offsetX
           : ((event.clientX - rect.left) / Math.max(1, rect.width)) * cw;
@@ -345,16 +360,16 @@ class WorkstationSceneController {
           ? event.offsetY
           : ((event.clientY - rect.top) / Math.max(1, rect.height)) * ch;
 
-        const ndc = new THREE.Vector2(
-          (localX / cw) * 2 - 1,
-          -(localY / ch) * 2 + 1
-        );
+        const ndcX = (localX / cw) * 2 - 1;
+        const ndcY = -(localY / ch) * 2 + 1;
+        if (!Number.isFinite(ndcX) || !Number.isFinite(ndcY)) return [];
+        const ndc = new THREE.Vector2(ndcX, ndcY);
         rayAdapter.raycaster.setFromCamera(ndc, controller.camera);
         return rayAdapter.raycaster.intersectObjects(objects, recursive);
       }
     };
 
-    canvasEl.addEventListener('pointerdown', (e) => {
+    const onPointerDown = (e) => {
       e.stopPropagation();
       if (dragging && activePointerId !== null) return;
       dragging = true;
@@ -370,9 +385,9 @@ class WorkstationSceneController {
       if (controller.isDraggingComp !== undefined && typeof controller.onPointerDown === 'function') {
         controller.onPointerDown(e, rayAdapter);
       }
-    });
+    };
 
-    window.addEventListener('pointermove', (e) => {
+    const onWindowPointerMove = (e) => {
       if (!canvasEl.isConnected) return;
       if (dragging && e.pointerId === activePointerId) {
         const dx = e.clientX - lastX;
@@ -395,12 +410,16 @@ class WorkstationSceneController {
       } else if (e.target === canvasEl && !dragging && typeof controller.onPointerMove === 'function') {
         controller.onPointerMove(e, rayAdapter);
       }
-    });
+    };
 
     const endSubDrag = (e) => {
       if (!dragging || e.pointerId !== activePointerId) return;
       dragging = false;
       activePointerId = null;
+      if (!canvasEl.isConnected) {
+        rayAdapter.orbit.enabled = true;
+        return;
+      }
       const tapThreshold = e.pointerType === 'touch' ? 14 : 6;
       if (moved < tapThreshold && controller.isDraggingComp === undefined && typeof controller.onPointerDown === 'function') {
         controller.onPointerDown(e, rayAdapter);
@@ -411,25 +430,39 @@ class WorkstationSceneController {
       }
       rayAdapter.orbit.enabled = true;
     };
+
+    const onWheel = (e) => {
+      if (!controller._cdxOrbit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const o = controller._cdxOrbit;
+      o.radius = THREE.MathUtils.clamp(
+        o.radius + e.deltaY * 0.008,
+        o.minDist || 3.0,
+        o.maxDist || 26
+      );
+      applyOrbit();
+    };
+
+    canvasEl.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onWindowPointerMove);
     window.addEventListener('pointerup', endSubDrag);
     window.addEventListener('pointercancel', endSubDrag);
+    canvasEl.addEventListener('wheel', onWheel, { passive: false });
 
-    canvasEl.addEventListener(
-      'wheel',
-      (e) => {
-        if (!controller._cdxOrbit) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const o = controller._cdxOrbit;
-        o.radius = THREE.MathUtils.clamp(
-          o.radius + e.deltaY * 0.008,
-          o.minDist || 3.0,
-          o.maxDist || 26
-        );
-        applyOrbit();
-      },
-      { passive: false }
-    );
+    const cleanup = () => {
+      dragging = false;
+      activePointerId = null;
+      canvasEl.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', endSubDrag);
+      window.removeEventListener('pointercancel', endSubDrag);
+      canvasEl.removeEventListener('wheel', onWheel);
+      canvasEl.dataset.sub3dBound = '';
+      delete canvasEl._cdxSubCleanup;
+    };
+    canvasEl._cdxSubCleanup = cleanup;
+    return cleanup;
   }
 
   _renderSubScenes(delta, elapsed) {
@@ -437,12 +470,13 @@ class WorkstationSceneController {
 
     const mainW = Math.max(1, window.innerWidth);
     const mainH = Math.max(1, window.innerHeight);
-    const pr = this._dprLimit();
+    const pr = this.renderer ? this.renderer.getPixelRatio() : this._dprLimit();
+    const disconnectedIds = [];
 
     for (const [id, entry] of this.subScenes.entries()) {
       const { controller, canvas } = entry;
       if (!canvas.isConnected) {
-        this.subScenes.delete(id);
+        disconnectedIds.push(id);
         continue;
       }
 
@@ -464,20 +498,21 @@ class WorkstationSceneController {
       const targetCssW = Math.max(160, Math.round(canvas.clientWidth || 320));
       const targetCssH = Math.max(140, Math.round(canvas.clientHeight || 220));
       const scaleOut = Math.min(pr, 1.5);
-      const targetPxW = Math.round(targetCssW * scaleOut);
-      const targetPxH = Math.round(targetCssH * scaleOut);
+      const targetPxW = Math.max(1, Math.round(targetCssW * scaleOut));
+      const targetPxH = Math.max(1, Math.round(targetCssH * scaleOut));
       if (canvas.width !== targetPxW || canvas.height !== targetPxH) {
         canvas.width = targetPxW;
         canvas.height = targetPxH;
       }
 
       // Fit within single main renderer logical dimensions
-      const vw = Math.min(targetCssW, mainW);
-      const vh = Math.min(targetCssH, mainH);
-      const vy = mainH - vh;
+      const vw = Math.max(1, Math.min(targetCssW, mainW));
+      const vh = Math.max(1, Math.min(targetCssH, mainH));
+      const vy = Math.max(0, mainH - vh);
 
-      if (Math.abs((controller.camera.aspect || 1) - vw / vh) > 0.02) {
-        controller.camera.aspect = vw / vh;
+      const nextAspect = vw / vh;
+      if (Number.isFinite(nextAspect) && Math.abs((controller.camera.aspect || 1) - nextAspect) > 0.02) {
+        controller.camera.aspect = nextAspect;
         controller.camera.updateProjectionMatrix();
       }
 
@@ -488,17 +523,15 @@ class WorkstationSceneController {
       this.renderer.render(controller.scene, controller.camera);
 
       const ctx2d = canvas.getContext('2d');
-      if (ctx2d) {
-        const srcX = 0;
-        const srcY = 0;
-        const srcW = Math.round(vw * pr);
-        const srcH = Math.round(vh * pr);
-        if (srcW > 0 && srcH > 0) {
+      if (ctx2d && this.renderer.domElement.width > 0 && this.renderer.domElement.height > 0) {
+        const srcW = Math.min(this.renderer.domElement.width, Math.max(1, Math.round(vw * pr)));
+        const srcH = Math.min(this.renderer.domElement.height, Math.max(1, Math.round(vh * pr)));
+        if (srcW > 0 && srcH > 0 && canvas.width > 0 && canvas.height > 0) {
           ctx2d.clearRect(0, 0, canvas.width, canvas.height);
           ctx2d.drawImage(
             this.renderer.domElement,
-            srcX,
-            srcY,
+            0,
+            0,
             srcW,
             srcH,
             0,
@@ -509,6 +542,8 @@ class WorkstationSceneController {
         }
       }
     }
+
+    disconnectedIds.forEach((id) => this.unregisterSubSceneCanvas(id));
 
     if (this.renderer) {
       this.renderer.setScissorTest(false);

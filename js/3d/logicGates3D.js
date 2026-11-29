@@ -49,6 +49,31 @@ class LogicGateFabricator3D {
     this.signalPackets = []; // traveling spheres along curves
     this.interactiveTargets = []; // clickable switches
     this.onToggleFrom3D = null;
+    this._packetGeo = null;
+    this._packetMats = new Map();
+  }
+
+  _getPacketGeo() {
+    if (!this._packetGeo && window.THREE) {
+      this._packetGeo = new THREE.SphereGeometry(0.14, 12, 10);
+    }
+    return this._packetGeo;
+  }
+
+  _getPacketMat(colorHex) {
+    if (!this._packetMats.has(colorHex) && window.THREE) {
+      this._packetMats.set(colorHex, new THREE.MeshBasicMaterial({ color: colorHex }));
+    }
+    return this._packetMats.get(colorHex);
+  }
+
+  clearTimers() {
+    if (window.csaAnim) window.csaAnim.cancelTag('gate-assembly');
+    for (let i = this.signalPackets.length - 1; i >= 0; i--) {
+      const p = this.signalPackets[i];
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    }
+    this.signalPackets = [];
   }
 
   buildBaseScene() {
@@ -245,8 +270,8 @@ class LogicGateFabricator3D {
       s.quadraticCurveTo(0.35, -1.25, 1.38, 0);
       s.quadraticCurveTo(0.35, 1.25, -1.15, 1.35);
       s.quadraticCurveTo(-0.52, 0, -1.15, -1.35);
-    } else if (gateName === 'NOT') {
-      // Crisp equilateral-ish Triangle wedge
+    } else {
+      // Crisp equilateral-ish Triangle wedge (NOT / BUFFER fallback)
       s.moveTo(-1.15, -1.25);
       s.lineTo(1.18, 0);
       s.lineTo(-1.15, 1.25);
@@ -258,14 +283,14 @@ class LogicGateFabricator3D {
 
   _clearGateAssembly() {
     if (!this.gateAssemblyGroup) return;
-    while (this.gateAssemblyGroup.children.length > 0) {
-      const child = this.gateAssemblyGroup.children.pop();
-      CSASceneManager.disposeObject3D(child);
-    }
     this.signalPackets.forEach(p => {
       if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
     });
     this.signalPackets = [];
+    while (this.gateAssemblyGroup.children.length > 0) {
+      const child = this.gateAssemblyGroup.children.pop();
+      CSASceneManager.disposeObject3D(child);
+    }
   }
 
   /**
@@ -586,10 +611,13 @@ class LogicGateFabricator3D {
 
     const spawnOnCurve = (curve, isHigh, delay = 0, onReach = null) => {
       if (!curve || !this.gateAssemblyGroup) return;
-      const geo = new THREE.SphereGeometry(0.14, 14, 12);
-      const mat = new THREE.MeshBasicMaterial({
-        color: isHigh ? 0xFBBF24 : 0x9CA3AF
-      });
+      const geo = this._getPacketGeo();
+      const mat = this._getPacketMat(isHigh ? 0xFBBF24 : 0x9CA3AF);
+      if (!geo || !mat) return;
+      if (this.signalPackets.length >= 24) {
+        const oldest = this.signalPackets.shift();
+        if (oldest && oldest.mesh && oldest.mesh.parent) oldest.mesh.parent.remove(oldest.mesh);
+      }
       const mesh = new THREE.Mesh(geo, mat);
       mesh.visible = false;
       this.gateAssemblyGroup.add(mesh);
@@ -648,16 +676,16 @@ class LogicGateFabricator3D {
       const p = this.signalPackets[i];
       p.progress += delta * p.speed;
       if (p.progress < 0) continue;
-      if (p.progress >= 1.0) {
+      if (p.progress >= 1.0 || !p.curve) {
         if (p.onReach) p.onReach();
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.signalPackets.splice(i, 1);
       } else {
         p.mesh.visible = true;
-        const pos = p.curve.getPointAt(p.progress);
-        p.mesh.position.copy(pos);
+        const pos = p.curve.getPointAt(THREE.MathUtils.clamp(p.progress, 0, 1));
+        if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
+          p.mesh.position.copy(pos);
+        }
       }
     }
   }

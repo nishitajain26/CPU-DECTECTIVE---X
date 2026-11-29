@@ -400,15 +400,22 @@ window.mountCPUBuilder = function mountCPUBuilder(container, { sceneController, 
           statusMsg = 'No saved custom CPU found in localStorage yet.';
         } else {
           const data = JSON.parse(raw);
-          builder3D.resetWorkspace(false);
-          const created = (data.components || []).map((c) => builder3D.addComponent(c.type, c.x, c.z, c.rotY || 0));
-          (data.connections || []).forEach((w) => {
-            const cA = created[w.fromIdx];
-            const cB = created[w.toIdx];
-            if (cA && cB && w.fromPort && w.toPort) {
-              builder3D.connectPorts(cA.uid, w.fromPort, cB.uid, w.toPort, w.domain || 'data');
-            }
-          });
+          builder3D._batchUpdating = true;
+          let created = [];
+          try {
+            builder3D.resetWorkspace(false);
+            created = (data.components || []).map((c) => builder3D.addComponent(c.type, c.x, c.z, c.rotY || 0));
+            (data.connections || []).forEach((w) => {
+              const cA = created[w.fromIdx];
+              const cB = created[w.toIdx];
+              if (cA && cB && w.fromPort && w.toPort) {
+                builder3D.connectPorts(cA.uid, w.fromPort, cB.uid, w.toPort, w.domain || 'data');
+              }
+            });
+          } finally {
+            builder3D._batchUpdating = false;
+          }
+          builder3D.rebuildAllWires();
           statusMsg = `Loaded saved CPU (${created.filter(Boolean).length} units, ${builder3D.connections.length} wires).`;
           if (window.WorkstationAudio) window.WorkstationAudio.playConfirm();
         }

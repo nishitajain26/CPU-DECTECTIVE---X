@@ -367,10 +367,20 @@ class CPUExplorer3D {
 
   fireBusPulseWave() {
     if (!this.pulsesGroup) return;
+    if (!this._pulseGeo && window.THREE) {
+      this._pulseGeo = new THREE.SphereGeometry(0.11, 10, 8);
+      this._pulseMatA = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
+      this._pulseMatB = new THREE.MeshBasicMaterial({ color: 0x1E2532 });
+    }
     this.busCurves.forEach((entry, idx) => {
+      if (!entry.curve || !this._pulseGeo) return;
+      if (this.pulses.length >= 40) {
+        const oldest = this.pulses.shift();
+        if (oldest && oldest.mesh && oldest.mesh.parent) oldest.mesh.parent.remove(oldest.mesh);
+      }
       const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 10, 8),
-        new THREE.MeshBasicMaterial({ color: idx % 2 === 0 ? 0xFFFFFF : 0x1E2532 })
+        this._pulseGeo,
+        idx % 2 === 0 ? this._pulseMatA : this._pulseMatB
       );
       orb.visible = false;
       this.pulsesGroup.add(orb);
@@ -452,14 +462,15 @@ class CPUExplorer3D {
       const p = this.pulses[i];
       p.progress += delta * p.speed;
       if (p.progress < 0) continue;
-      if (p.progress >= 1.0) {
+      if (p.progress >= 1.0 || !p.curve) {
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.pulses.splice(i, 1);
       } else {
         p.mesh.visible = true;
-        p.mesh.position.copy(p.curve.getPointAt(p.progress));
+        const pt = p.curve.getPointAt(THREE.MathUtils.clamp(p.progress, 0, 1));
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          p.mesh.position.copy(pt);
+        }
       }
     }
   }

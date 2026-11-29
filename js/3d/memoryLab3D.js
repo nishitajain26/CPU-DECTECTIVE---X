@@ -203,7 +203,10 @@ class MemoryHierarchyLab3D {
         this.probeProgress = -1;
         this.probeOrb.visible = false;
       } else {
-        this.probeOrb.position.copy(this.probeCurve.getPointAt(this.probeProgress));
+        const pt = this.probeCurve.getPointAt(THREE.MathUtils.clamp(this.probeProgress, 0, 1));
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          this.probeOrb.position.copy(pt);
+        }
       }
     }
   }

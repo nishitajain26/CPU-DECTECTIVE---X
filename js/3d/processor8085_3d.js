@@ -48,6 +48,33 @@ class Processor8085Lab3D {
     this.hitTargets = [];
     this.onUnitSelected = null;
     this.onExplodeToggled = null;
+    this._animTimers = [];
+    this._packetGeo = null;
+    this._packetMats = new Map();
+  }
+
+  _getPacketGeo() {
+    if (!this._packetGeo && window.THREE) {
+      this._packetGeo = new THREE.SphereGeometry(0.11, 10, 8);
+    }
+    return this._packetGeo;
+  }
+
+  _getPacketMat(colorHex) {
+    if (!this._packetMats.has(colorHex) && window.THREE) {
+      this._packetMats.set(colorHex, new THREE.MeshBasicMaterial({ color: colorHex }));
+    }
+    return this._packetMats.get(colorHex);
+  }
+
+  clearTimers() {
+    this._animTimers.forEach((id) => clearTimeout(id));
+    this._animTimers = [];
+    for (let i = this.dataPackets.length - 1; i >= 0; i--) {
+      const p = this.dataPackets[i];
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    }
+    this.dataPackets = [];
   }
 
   buildScene() {
@@ -307,23 +334,24 @@ class Processor8085Lab3D {
     else if (['JMP', 'JZ', 'JNZ', 'JC', 'JNC'].includes(mn)) execUnits.push('PC');
 
     // Pulse sequence: Fetch (PC -> ADDR -> IR) -> Decode (IR -> DECODER -> TIMING) -> Execute (EXEC UNITS)
+    this.clearTimers();
     this._resetUnitEmissive();
     this._spawnBusPacket('PC', 'IR', 0xF59E0B, 0);
     this._spawnBusPacket('IR', 'DECODER', 0xCBD2DC, 0.18);
     this._spawnBusPacket('DECODER', 'TIMING', 0xF59E0B, 0.32);
 
     this._highlightUnits(['PC', 'ADDR_BUF', 'IR'], 0xF59E0B);
-    setTimeout(() => {
+    this._animTimers.push(setTimeout(() => {
       this._resetUnitEmissive();
       this._highlightUnits(['IR', 'DECODER', 'TIMING'], 0xCBD2DC);
-    }, 280);
-    setTimeout(() => {
+    }, 280));
+    this._animTimers.push(setTimeout(() => {
       this._resetUnitEmissive();
       this._highlightUnits(execUnits, 0xCBD5E1);
       this._spawnBusPacket('REG_ARRAY', 'ALU', 0x1E2532, 0);
       this._spawnBusPacket('ALU', 'ACC', 0xFFFFFF, 0.14);
       this._spawnBusPacket('ALU', 'FLAGS', 0x10B981, 0.22);
-    }, 560);
+    }, 560));
   }
 
   _resetUnitEmissive() {
@@ -352,14 +380,19 @@ class Processor8085Lab3D {
 
     const p1 = u1.group.position.clone().add(new THREE.Vector3(0, 0.3, 0));
     const p2 = u2.group.position.clone().add(new THREE.Vector3(0, 0.3, 0));
+    if (p1.distanceTo(p2) < 0.01) return;
     const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
     mid.y += 0.35;
 
     const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      new THREE.MeshBasicMaterial({ color: colorHex })
-    );
+    const geo = this._getPacketGeo();
+    const mat = this._getPacketMat(colorHex);
+    if (!geo || !mat) return;
+    if (this.dataPackets.length >= 36) {
+      const oldest = this.dataPackets.shift();
+      if (oldest && oldest.mesh && oldest.mesh.parent) oldest.mesh.parent.remove(oldest.mesh);
+    }
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.visible = false;
     this.chipGroup.add(mesh);
     this.dataPackets.push({ mesh, curve, progress: -delay, speed: 2.0 });
@@ -456,14 +489,15 @@ class Processor8085Lab3D {
       const p = this.dataPackets[i];
       p.progress += delta * p.speed;
       if (p.progress < 0) continue;
-      if (p.progress >= 1.0) {
+      if (p.progress >= 1.0 || !p.curve) {
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.dataPackets.splice(i, 1);
       } else {
         p.mesh.visible = true;
-        p.mesh.position.copy(p.curve.getPointAt(p.progress));
+        const pt = p.curve.getPointAt(THREE.MathUtils.clamp(p.progress, 0, 1));
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          p.mesh.position.copy(pt);
+        }
       }
     }
   }

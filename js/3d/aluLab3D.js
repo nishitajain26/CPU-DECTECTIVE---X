@@ -25,6 +25,24 @@ class ALULab3D {
 
     this.curves = {};
     this.packets = [];
+    this._packetGeo = null;
+    this._packetMat = null;
+  }
+
+  _getPacketAssets() {
+    if (!this._packetGeo && window.THREE) {
+      this._packetGeo = new THREE.SphereGeometry(0.14, 10, 8);
+      this._packetMat = new THREE.MeshBasicMaterial({ color: 0x1E2532 });
+    }
+    return { geo: this._packetGeo, mat: this._packetMat };
+  }
+
+  clearTimers() {
+    for (let i = this.packets.length - 1; i >= 0; i--) {
+      const p = this.packets[i];
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    }
+    this.packets = [];
   }
 
   buildScene() {
@@ -236,13 +254,15 @@ class ALULab3D {
     this.muxMat.emissive.setHex(0xCBD5E1);
     this.muxMat.emissiveIntensity = 0.25;
 
+    const packetAssets = this._getPacketAssets();
     const fire = (curveKey, delay = 0) => {
       const c = this.curves[curveKey];
-      if (!c) return;
-      const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 10, 8),
-        new THREE.MeshBasicMaterial({ color: 0x1E2532 })
-      );
+      if (!c || !packetAssets.geo || !packetAssets.mat || !this.rootGroup) return;
+      if (this.packets.length >= 30) {
+        const oldest = this.packets.shift();
+        if (oldest && oldest.mesh && oldest.mesh.parent) oldest.mesh.parent.remove(oldest.mesh);
+      }
+      const orb = new THREE.Mesh(packetAssets.geo, packetAssets.mat);
       orb.visible = false;
       this.rootGroup.add(orb);
       this.packets.push({ mesh: orb, curve: c, progress: -delay, speed: 2.2 });
@@ -277,14 +297,15 @@ class ALULab3D {
       const p = this.packets[i];
       p.progress += delta * p.speed;
       if (p.progress < 0) continue;
-      if (p.progress >= 1.0) {
+      if (p.progress >= 1.0 || !p.curve) {
         if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
-        p.mesh.geometry.dispose();
-        p.mesh.material.dispose();
         this.packets.splice(i, 1);
       } else {
         p.mesh.visible = true;
-        p.mesh.position.copy(p.curve.getPointAt(p.progress));
+        const pt = p.curve.getPointAt(THREE.MathUtils.clamp(p.progress, 0, 1));
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.z)) {
+          p.mesh.position.copy(pt);
+        }
       }
     }
   }
